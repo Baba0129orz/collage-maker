@@ -3,1135 +3,707 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Seamless Collage Maker | 隙間なし・トリミングなしコラージュ</title>
+    <title>Seamless Collage Maker</title>
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
-    <!-- Google Fonts (Inter & Noto Sans JP) -->
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
     <!-- Lucide Icons -->
     <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <style>
         body {
-            font-family: 'Inter', 'Noto Sans JP', sans-serif;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        }
+        /* チェッカーボード背景（透過確認用） */
+        .canvas-bg {
+            background-image:
+                linear-gradient(45deg, #e2e8f0 25%, transparent 25%),
+                linear-gradient(-45deg, #e2e8f0 25%, transparent 25%),
+                linear-gradient(45deg, transparent 75%, #e2e8f0 75%),
+                linear-gradient(-45deg, transparent 75%, #e2e8f0 75%);
+            background-size: 20px 20px;
+            background-position: 0 0, 0 10px, 10px -10px, -10px 0px;
             background-color: #f8fafc;
-            color: #0f172a;
         }
-        /* カスタムスクロールバー */
-        ::-webkit-scrollbar {
-            width: 8px;
-            height: 8px;
-        }
-        ::-webkit-scrollbar-track {
-            background: #f1f5f9;
-        }
-        ::-webkit-scrollbar-thumb {
-            background: #cbd5e1;
-            border-radius: 9999px;
-        }
-        ::-webkit-scrollbar-thumb:hover {
-            background: #94a3b8;
-        }
-        /* ドラッグ中の見た目 */
+        /* ドラッグ中のスタイル */
         .dragging {
             opacity: 0.4;
             transform: scale(0.95);
         }
         .drag-over {
-            border-color: #3b82f6 !important;
-            background-color: #eff6ff !important;
+            border-color: #4f46e5 !important;
+            background-color: #eef2ff;
         }
-        /* プレビューキャンバスのチェック柄背景 */
-        .canvas-bg {
-            background-image: linear-gradient(45deg, #e2e8f0 25%, transparent 25%),
-                              linear-gradient(-45deg, #e2e8f0 25%, transparent 25%),
-                              linear-gradient(45deg, transparent 75%, #e2e8f0 75%),
-                              linear-gradient(-45deg, transparent 75%, #e2e8f0 75%);
-            background-size: 20px 20px;
-            background-position: 0 0, 0 10px, 10px -10px, -10px 0px;
+        /* スクロールバーの見た目を整える */
+        .custom-scrollbar::-webkit-scrollbar {
+            height: 6px;
+            width: 6px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: #f1f5f9;
+            border-radius: 999px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 999px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
         }
     </style>
 </head>
-<body class="min-h-screen flex flex-col">
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col">
+
+    <!-- トースト通知コンテナ -->
+    <div id="toastContainer" class="fixed top-4 right-4 z-[100] flex flex-col gap-2 max-w-xs w-full pointer-events-none"></div>
 
     <!-- ヘッダー -->
     <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+        <div class="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between">
             <div class="flex items-center gap-2.5">
-                <div class="w-9 h-9 bg-indigo-600 rounded-xl flex items-center justify-center text-white shadow-sm">
+                <div class="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-sm">
                     <i data-lucide="layout-grid" class="w-5 h-5"></i>
                 </div>
                 <div>
-                    <h1 class="text-lg font-bold tracking-tight text-slate-900 leading-tight">Seamless Collage</h1>
-                    <p class="text-[11px] text-slate-500 hidden sm:block">トリミングなし・隙間なし・完全自動レイアウト</p>
+                    <h1 class="text-base sm:text-lg font-bold text-slate-900 leading-tight">Seamless Collage Maker</h1>
+                    <p class="text-[11px] text-slate-500">隙間なし・トリミングなしの自動コラージュ作成</p>
                 </div>
             </div>
-            <div class="flex items-center gap-2">
-                <span id="imageCountBadge" class="hidden text-xs font-medium bg-indigo-50 text-indigo-700 px-3 py-1 rounded-full border border-indigo-100">
-                    0 枚選択中
-                </span>
-                <button id="resetAllBtn" class="hidden text-xs sm:text-sm font-medium text-slate-500 hover:text-red-600 px-3 py-2 rounded-lg hover:bg-red-50 transition-colors flex items-center gap-1.5">
-                    <i data-lucide="trash-2" class="w-4 h-4"></i>
-                    <span class="hidden sm:inline">すべてクリア</span>
-                </button>
-            </div>
+            <button id="resetAllBtn" type="button" class="hidden text-xs font-medium text-slate-500 hover:text-rose-600 bg-slate-100 hover:bg-rose-50 px-3 py-1.5 rounded-lg transition-colors flex items-center gap-1.5">
+                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                すべてクリア
+            </button>
         </div>
     </header>
 
     <!-- メインコンテンツ -->
-    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+    <main class="flex-1 max-w-6xl w-full mx-auto px-4 py-5 sm:py-6 space-y-5">
 
-        <!-- 通知トースト用コンテナ -->
-        <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
-
-        <!-- 1. アップロードエリア -->
+        <!-- 1. 画像アップロードエリア -->
         <section id="uploadSection" class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-6">
-            <div id="dropZone" class="border-2 border-dashed border-slate-300 rounded-xl p-6 sm:p-10 text-center cursor-pointer hover:border-indigo-400 hover:bg-indigo-50/30 transition-all group">
-                <input type="file" id="fileInput" multiple accept="image/*" class="hidden">
-                <div class="flex flex-col items-center justify-center gap-3">
-                    <div class="w-14 h-14 bg-indigo-50 text-indigo-600 rounded-2xl flex items-center justify-center group-hover:scale-105 transition-transform">
-                        <i data-lucide="image-plus" class="w-7 h-7"></i>
-                    </div>
-                    <div>
-                        <p class="text-sm sm:text-base font-semibold text-slate-700">
-                            ここをクリック、または画像をドラッグ＆ドロップ
-                        </p>
-                        <p class="text-xs text-slate-500 mt-1">
-                            複数選択OK・枚数無制限（PNG / JPEG / WebPなど）・選択順に左上から並びます
-                        </p>
-                    </div>
-                    <div class="flex flex-wrap items-center justify-center gap-2 mt-2">
-                        <button type="button" id="selectFilesBtn" class="text-xs sm:text-sm font-medium bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-xl shadow-sm transition-colors flex items-center gap-1.5">
-                            <i data-lucide="images" class="w-4 h-4"></i>
-                            画像を選択
-                        </button>
-                    </div>
+            <input type="file" id="fileInput" multiple accept="image/*" class="hidden">
+
+            <div id="dropZone" class="border-2 border-dashed border-slate-300 hover:border-indigo-400 hover:bg-indigo-50/40 rounded-xl p-6 sm:p-8 text-center transition-all cursor-pointer">
+                <div class="w-12 h-12 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center mx-auto mb-3">
+                    <i data-lucide="image-plus" class="w-6 h-6"></i>
                 </div>
+                <h2 class="text-sm sm:text-base font-bold text-slate-800 mb-1">画像をドラッグ＆ドロップ</h2>
+                <p class="text-xs text-slate-500 mb-4">複数の画像をまとめて選択できます（ブラウザ内だけで安全に処理）</p>
+                <button id="selectImagesBtn" type="button" class="inline-flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 active:scale-[0.98] text-white font-semibold text-sm px-5 py-2.5 rounded-xl shadow-sm transition-all">
+                    <i data-lucide="images" class="w-4 h-4"></i>
+                    画像を選択
+                </button>
             </div>
 
-            <!-- アップロード進捗メーター -->
-            <div id="uploadProgressContainer" class="hidden mt-4 p-3 bg-indigo-50/70 border border-indigo-100 rounded-xl">
-                <div class="flex items-center justify-between text-xs font-medium text-indigo-800 mb-1.5">
-                    <span id="uploadProgressText" class="flex items-center gap-1.5">
-                        <i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i>
-                        読み込み中...
-                    </span>
-                    <span id="uploadProgressPercent" class="font-bold">0%</span>
+            <!-- 読み込み進捗メーター -->
+            <div id="uploadProgressContainer" class="hidden mt-4 space-y-1.5">
+                <div class="flex items-center justify-between text-xs text-slate-600 font-medium">
+                    <span id="uploadProgressText">画像を読み込み中...</span>
+                    <span id="uploadProgressPercent">0%</span>
                 </div>
-                <div class="w-full h-2 bg-indigo-100 rounded-full overflow-hidden">
-                    <div id="uploadProgressBar" class="h-full bg-indigo-600 rounded-full transition-all duration-150" style="width: 0%"></div>
+                <div class="w-full bg-slate-100 rounded-full h-2 overflow-hidden">
+                    <div id="uploadProgressBar" class="bg-indigo-600 h-2 rounded-full transition-all duration-150" style="width: 0%"></div>
                 </div>
             </div>
+        </section>
 
-            <!-- 選択された画像の並び順確認＆操作バー -->
-            <div id="imageListContainer" class="hidden mt-5 pt-5 border-t border-slate-100">
-                <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <!-- 2. 画像の並び順エリア -->
+        <section id="imageListContainer" class="hidden bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+            <div class="p-4 sm:p-5 border-b border-slate-100 space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2">
                     <div class="flex items-center gap-2">
-                        <h2 class="text-sm font-bold text-slate-800 flex items-center gap-1.5">
-                            <i data-lucide="list-ordered" class="w-4 h-4 text-indigo-600"></i>
-                            画像の並び順
-                        </h2>
-                        <span id="listImageCount" class="text-xs font-bold bg-indigo-50 text-indigo-700 px-2 py-0.5 rounded-full border border-indigo-100">0 枚</span>
-                        <button type="button" id="toggleListBtn" class="text-[11px] font-medium text-slate-500 hover:text-slate-800 bg-slate-100 hover:bg-slate-200 px-2 py-1 rounded-lg transition-colors flex items-center gap-1">
+                        <h2 class="text-sm sm:text-base font-bold text-slate-800">画像の並び順</h2>
+                        <span id="imageCountBadge" class="text-xs font-semibold bg-indigo-50 text-indigo-700 px-2.5 py-0.5 rounded-full">0枚</span>
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                        <button id="undoBtn" type="button" disabled class="text-xs font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 disabled:opacity-40 disabled:pointer-events-none px-2.5 py-1.5 rounded-lg transition-colors flex items-center gap-1">
+                            <i data-lucide="undo-2" class="w-3.5 h-3.5"></i>
+                            元に戻す
+                        </button>
+                        <button id="toggleListBtn" type="button" class="text-xs font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 px-2.5 py-1.5 rounded-lg transition-colors flex items-center gap-1">
                             <i data-lucide="chevron-up" class="w-3.5 h-3.5"></i>
                             <span id="toggleListText">隠す</span>
                         </button>
                     </div>
-                    <div class="flex flex-wrap items-center gap-1.5">
-                        <button type="button" id="undoBtn" disabled class="text-xs font-medium bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 px-2.5 py-1.5 rounded-lg transition-colors flex items-center gap-1 disabled:opacity-40 disabled:pointer-events-none" title="ひとつ前の並び順に戻す">
-                            <i data-lucide="undo-2" class="w-3.5 h-3.5"></i>
-                            元に戻す
-                        </button>
-                        <button type="button" id="sortNameBtn" class="text-xs font-medium bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 px-2.5 py-1.5 rounded-lg transition-colors flex items-center gap-1">
-                            <i data-lucide="arrow-down-a-z" class="w-3.5 h-3.5"></i>
-                            名前順
-                        </button>
-                        <button type="button" id="sortAspectBtn" class="text-xs font-medium bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 px-2.5 py-1.5 rounded-lg transition-colors flex items-center gap-1">
-                            <i data-lucide="proportions" class="w-3.5 h-3.5"></i>
-                            縦横比順
-                        </button>
-                        <button type="button" id="reverseBtn" class="text-xs font-medium bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 px-2.5 py-1.5 rounded-lg transition-colors flex items-center gap-1">
-                            <i data-lucide="arrow-left-right" class="w-3.5 h-3.5"></i>
-                            逆順
-                        </button>
-                        <button type="button" id="tapOrderModeBtn" class="text-xs font-medium bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 px-2.5 py-1.5 rounded-lg transition-colors flex items-center gap-1">
-                            <i data-lucide="pointer" class="w-3.5 h-3.5"></i>
-                            タップで順番指定
-                        </button>
-                        <button type="button" id="shuffleBtn" class="text-xs font-medium bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 px-2.5 py-1.5 rounded-lg transition-colors flex items-center gap-1">
-                            <i data-lucide="shuffle" class="w-3.5 h-3.5"></i>
-                            シャッフル
-                        </button>
-                        <button type="button" id="addMoreBtn" class="text-xs font-medium bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 px-2.5 py-1.5 rounded-lg transition-colors flex items-center gap-1">
-                            <i data-lucide="plus" class="w-3.5 h-3.5"></i>
-                            画像を追加
-                        </button>
-                    </div>
                 </div>
-                <!-- タップで順番指定モードの案内バー -->
-                <div id="tapOrderBar" class="hidden mb-4 p-3 bg-amber-50 border border-amber-200 rounded-xl flex flex-wrap items-center justify-between gap-2">
-                    <div class="flex items-center gap-2 text-xs sm:text-sm font-medium text-amber-900">
-                        <i data-lucide="pointer" class="w-4 h-4 text-amber-600"></i>
-                        <span>画像を順番にタップしてください（選択中: <strong id="tapOrderCount">0 / 0</strong>）</span>
+
+                <!-- 並び替えツールバー -->
+                <div id="sortToolbar" class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                    <button id="sortByNameBtn" type="button" class="text-xs font-medium bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 px-2.5 py-1.5 rounded-lg transition-colors flex items-center gap-1">
+                        <i data-lucide="arrow-down-a-z" class="w-3.5 h-3.5"></i>
+                        名前順
+                    </button>
+                    <button id="sortByAspectBtn" type="button" class="text-xs font-medium bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 px-2.5 py-1.5 rounded-lg transition-colors flex items-center gap-1">
+                        <i data-lucide="proportions" class="w-3.5 h-3.5"></i>
+                        縦横比順
+                    </button>
+                    <button id="reverseOrderBtn" type="button" class="text-xs font-medium bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 px-2.5 py-1.5 rounded-lg transition-colors flex items-center gap-1">
+                        <i data-lucide="arrow-left-right" class="w-3.5 h-3.5"></i>
+                        逆順
+                    </button>
+                    <button id="shuffleBtn" type="button" class="text-xs font-medium bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 px-2.5 py-1.5 rounded-lg transition-colors flex items-center gap-1">
+                        <i data-lucide="shuffle" class="w-3.5 h-3.5"></i>
+                        シャッフル
+                    </button>
+                    <button id="tapOrderBtn" type="button" class="text-xs font-semibold bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 px-2.5 py-1.5 rounded-lg transition-colors flex items-center gap-1">
+                        <i data-lucide="hand" class="w-3.5 h-3.5"></i>
+                        タップで順番指定
+                    </button>
+                    <button id="addMoreImagesBtn" type="button" class="text-xs font-semibold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 px-2.5 py-1.5 rounded-lg transition-colors flex items-center gap-1 ml-auto">
+                        <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                        画像を追加
+                    </button>
+                </div>
+
+                <!-- タップで順番指定モード中の案内バー -->
+                <div id="tapOrderBar" class="hidden bg-amber-50 border border-amber-200 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2">
+                    <div class="text-xs text-amber-900 font-medium flex items-center gap-2">
+                        <i data-lucide="pointer" class="w-4 h-4 text-amber-600 shrink-0"></i>
+                        <span>画像を順番にタップしてください（選択中: <strong id="tapOrderCount">0</strong> 枚）</span>
                     </div>
                     <div class="flex items-center gap-2">
-                        <button type="button" id="applyTapOrderBtn" class="text-xs font-bold bg-amber-600 hover:bg-amber-700 text-white px-3 py-1.5 rounded-lg transition-colors">
+                        <button id="applyTapOrderBtn" type="button" class="text-xs font-semibold bg-amber-600 hover:bg-amber-700 text-white px-3 py-1.5 rounded-lg transition-colors">
                             この順番を適用
                         </button>
-                        <button type="button" id="cancelTapOrderBtn" class="text-xs font-medium bg-white hover:bg-slate-100 text-slate-600 border border-slate-200 px-3 py-1.5 rounded-lg transition-colors">
+                        <button id="cancelTapOrderBtn" type="button" class="text-xs font-medium bg-white hover:bg-slate-100 text-slate-600 border border-slate-200 px-3 py-1.5 rounded-lg transition-colors">
                             キャンセル
                         </button>
                     </div>
                 </div>
-                <!-- サムネイル一覧 -->
-                <div id="imageList" class="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-6 lg:grid-cols-8 gap-2.5"></div>
+            </div>
+
+            <!-- 画像サムネイル一覧 -->
+            <div id="imageListBody" class="p-4 sm:p-5 bg-slate-50/50">
+                <p class="text-[11px] text-slate-500 mb-3">
+                    💡 ドラッグ＆ドロップで並び替え可能。左上の<strong>番号バッジをクリック</strong>すると、指定した番号の位置へジャンプ移動できます。
+                </p>
+                <div id="imageListGrid" class="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-7 lg:grid-cols-9 gap-2.5 max-h-[380px] overflow-y-auto custom-scrollbar pr-1"></div>
             </div>
         </section>
 
-        <!-- 2. レイアウトパターン選択＆プレビューエリア -->
-        <div id="workspaceSection" class="hidden grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            <!-- 左カラム：パターン候補一覧 -->
-            <div class="lg:col-span-4 xl:col-span-4 space-y-4">
-                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-5">
-                    <div class="flex items-center justify-between mb-2">
-                        <h2 class="text-sm font-bold text-slate-800 flex items-center gap-1.5">
-                            <i data-lucide="layout-template" class="w-4 h-4 text-indigo-600"></i>
-                            レイアウトパターン
-                        </h2>
-                        <span id="patternCountLabel" class="text-[11px] font-medium text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-full">0 パターン</span>
-                    </div>
-                    <p class="text-xs text-slate-500 mb-3 leading-relaxed">
-                        画像を切り抜かずに、隙間なく長方形になる配置を自動計算しました。お好みの形を選んでください。
-                    </p>
-                    <!-- 揃え方向（横 / 縦）の切り替えトグル -->
-                    <div class="flex bg-slate-100 p-1 rounded-xl mb-4" role="tablist">
-                        <button type="button" id="modeRowsBtn" class="flex-1 text-xs font-bold py-2 px-3 rounded-lg bg-white text-indigo-700 shadow-sm transition-all flex items-center justify-center gap-1.5">
-                            <i data-lucide="rows-3" class="w-3.5 h-3.5"></i>
-                            横で揃える（行）
-                        </button>
-                        <button type="button" id="modeColsBtn" class="flex-1 text-xs font-bold py-2 px-3 rounded-lg text-slate-600 hover:text-slate-900 transition-all flex items-center justify-center gap-1.5">
-                            <i data-lucide="columns-3" class="w-3.5 h-3.5"></i>
-                            縦で揃える（列）
-                        </button>
-                    </div>
-                    <!-- パターンサムネイルのグリッド -->
-                    <div id="patternGrid" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-2 gap-3 max-h-[520px] overflow-y-auto pr-1">
-                        <!-- JSで生成 -->
-                    </div>
-                </div>
-            </div>
+        <!-- 3. ワークスペース（レイアウト選択 & プレビュー & 保存） -->
+        <div id="workspaceSection" class="hidden grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
 
-            <!-- 右カラム：大きなプレビュー＆書き出し設定 -->
-            <div class="lg:col-span-8 xl:col-span-8 space-y-4">
-                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
-                    <!-- プレビューヘッダー -->
-                    <div class="px-4 sm:px-6 py-3.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2 bg-slate-50/50">
-                        <div class="flex items-center gap-2">
-                            <span class="text-sm font-bold text-slate-800">完成プレビュー</span>
-                            <span id="selectedPatternTag" class="text-xs font-medium bg-white border border-slate-200 text-slate-600 px-2.5 py-0.5 rounded-full"></span>
+            <!-- 左カラム：レイアウト候補 & 保存設定 -->
+            <div class="lg:col-span-5 space-y-5 order-2 lg:order-1">
+
+                <!-- レイアウト候補 -->
+                <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-5 space-y-4">
+                    <div class="flex items-center justify-between gap-2">
+                        <h2 class="text-sm sm:text-base font-bold text-slate-800">レイアウト候補</h2>
+                        <!-- 横揃え / 縦揃え 切り替え -->
+                        <div class="inline-flex bg-slate-100 p-1 rounded-xl">
+                            <button id="modeRowBtn" type="button" class="text-xs font-semibold px-3 py-1 rounded-lg bg-white text-indigo-700 shadow-sm transition-all">
+                                横で揃える
+                            </button>
+                            <button id="modeColBtn" type="button" class="text-xs font-semibold px-3 py-1 rounded-lg text-slate-600 hover:text-slate-900 transition-all">
+                                縦で揃える
+                            </button>
                         </div>
-                        <span id="outputDimensionsInfo" class="text-xs font-mono text-slate-500"></span>
                     </div>
 
-                    <!-- キャンバス表示領域 -->
-                    <div class="p-4 sm:p-6 canvas-bg flex items-center justify-center min-h-[300px] max-h-[70vh] overflow-auto">
-                        <canvas id="previewCanvas" class="max-w-full max-h-[60vh] shadow-xl rounded-sm bg-white transition-all duration-200"></canvas>
-                    </div>
-                </div>
+                    <div id="patternGrid" class="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-3 gap-2.5 max-h-[360px] overflow-y-auto custom-scrollbar pr-1"></div>
+                </section>
 
-                <!-- ダウンロード・画質設定パネル -->
-                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-6">
-                    <h3 class="text-sm font-bold text-slate-800 mb-4 flex items-center gap-1.5">
-                        <i data-lucide="download" class="w-4 h-4 text-indigo-600"></i>
+                <!-- 保存設定とSNSフレーム -->
+                <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-5 space-y-4">
+                    <h2 class="text-sm sm:text-base font-bold text-slate-800 flex items-center gap-2">
+                        <i data-lucide="sliders-horizontal" class="w-4 h-4 text-indigo-600"></i>
                         保存設定とダウンロード
-                    </h3>
-                    <!-- SNS枠・ぼかし背景オプション -->
-                    <div class="mb-5 p-3.5 bg-slate-50 border border-slate-200 rounded-xl space-y-3">
-                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    </h2>
+
+                    <!-- SNS用フレーム（余白調整） -->
+                    <div class="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-3">
+                        <div class="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                            <i data-lucide="frame" class="w-3.5 h-3.5 text-indigo-600"></i>
+                            SNS用フレーム（余白調整）
+                        </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                             <div>
-                                <label class="block text-xs font-medium text-slate-600 mb-1.5">SNS用フレーム（余白調整）</label>
-                                <select id="frameRatioSelect" class="w-full text-sm bg-white border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500">
-                                    <option value="none" selected>そのまま（余白なし）</option>
+                                <label for="frameRatioSelect" class="block text-[11px] font-medium text-slate-500 mb-1">枠（比率）</label>
+                                <select id="frameRatioSelect" class="w-full text-xs font-medium bg-white border border-slate-200 rounded-lg px-2.5 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                                    <option value="none">そのまま（余白なし）</option>
                                     <option value="1:1">Instagram 正方形 (1:1)</option>
                                     <option value="4:5">Instagram 縦長 (4:5)</option>
                                     <option value="1.91:1">Instagram 横長 (1.91:1)</option>
-                                    <option value="9:16">ストーリーズ / リール (9:16)</option>
+                                    <option value="9:16">ストーリーズ (9:16)</option>
                                 </select>
                             </div>
-                            <div id="frameBgTypeWrapper" class="opacity-40 pointer-events-none transition-opacity">
-                                <label class="block text-xs font-medium text-slate-600 mb-1.5">余白の背景</label>
-                                <select id="frameBgTypeSelect" class="w-full text-sm bg-white border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500">
-                                    <option value="blur" selected>ぼかし背景（カラー）</option>
+                            <div id="frameBgOptions" class="hidden">
+                                <label for="frameBgTypeSelect" class="block text-[11px] font-medium text-slate-500 mb-1">余白の背景</label>
+                                <select id="frameBgTypeSelect" class="w-full text-xs font-medium bg-white border border-slate-200 rounded-lg px-2.5 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                                    <option value="blur-color">ぼかし背景（カラー）</option>
                                     <option value="blur-mono">ぼかし背景（モノクロ）</option>
-                                    <option value="white">白（#FFFFFF）</option>
-                                    <option value="black">黒（#000000）</option>
+                                    <option value="white">白背景</option>
+                                    <option value="black">黒背景</option>
                                 </select>
                             </div>
-                            <div id="frameBlurWrapper" class="opacity-40 pointer-events-none transition-opacity">
-                                <label class="block text-xs font-medium text-slate-600 mb-1.5">ぼかしの強さ</label>
-                                <div class="flex bg-slate-200/70 p-1 rounded-xl gap-1" role="group" aria-label="ぼかしの強さ">
-                                    <button type="button" data-blur-level="10" class="blur-level-btn flex-1 text-xs font-bold py-1.5 rounded-lg text-slate-600 hover:text-slate-900 transition-all">弱</button>
-                                    <button type="button" data-blur-level="24" class="blur-level-btn flex-1 text-xs font-bold py-1.5 rounded-lg bg-white text-indigo-700 shadow-sm transition-all">中</button>
-                                    <button type="button" data-blur-level="45" class="blur-level-btn flex-1 text-xs font-bold py-1.5 rounded-lg text-slate-600 hover:text-slate-900 transition-all">強</button>
-                                </div>
+                        </div>
+                        <!-- ぼかしの強さ（3段階） -->
+                        <div id="blurStrengthGroup" class="hidden space-y-1.5">
+                            <span class="block text-[11px] font-medium text-slate-500">ぼかしの強さ</span>
+                            <div class="grid grid-cols-3 gap-2">
+                                <button type="button" data-blur="10" class="blur-btn text-xs font-semibold py-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 transition-all">弱</button>
+                                <button type="button" data-blur="24" class="blur-btn text-xs font-semibold py-1.5 rounded-lg border border-indigo-600 bg-indigo-50 text-indigo-700 transition-all">中</button>
+                                <button type="button" data-blur="45" class="blur-btn text-xs font-semibold py-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 transition-all">強</button>
                             </div>
-                        </div>
-                    </div>
-                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-5">
-                        <!-- 出力サイズ（横幅） -->
-                        <div>
-                            <label class="block text-xs font-medium text-slate-600 mb-1.5">完成画像の横幅（解像度）</label>
-                            <select id="widthSelect" class="w-full text-sm bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500">
-                                <option value="1200">1200px（SNS向け・標準）</option>
-                                <option value="2000" selected>2000px（高画質）</option>
-                                <option value="3000">3000px（超高画質）</option>
-                                <option value="4000">4000px（印刷・最大）</option>
-                            </select>
-                        </div>
-                        <!-- 保存形式 -->
-                        <div>
-                            <label class="block text-xs font-medium text-slate-600 mb-1.5">保存形式</label>
-                            <select id="formatSelect" class="w-full text-sm bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500">
-                                <option value="image/png">PNG（劣化なし・高画質）</option>
-                                <option value="image/jpeg" selected>JPEG（軽量・互換性◎）</option>
-                                <option value="image/webp">WebP（高圧縮・高画質）</option>
-                            </select>
-                        </div>
-                        <!-- 画質スライダー -->
-                        <div id="qualityWrapper">
-                            <div class="flex justify-between items-center mb-1.5">
-                                <label class="text-xs font-medium text-slate-600">画質（圧縮率）</label>
-                                <span id="qualityValue" class="text-xs font-bold text-indigo-600">92%</span>
-                            </div>
-                            <input type="range" id="qualityRange" min="10" max="100" value="92" class="w-full accent-indigo-600 h-2 bg-slate-200 rounded-lg cursor-pointer mt-2">
                         </div>
                     </div>
 
-                    <button id="downloadBtn" class="w-full bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white font-semibold py-3.5 px-6 rounded-xl shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2 text-sm sm:text-base">
-                        <i data-lucide="download-cloud" class="w-5 h-5"></i>
-                        コラージュ画像をダウンロードする
-                    </button>
-                </div>
+                    <!-- 解像度 & 形式 -->
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label for="widthSelect" class="block text-xs font-medium text-slate-600 mb-1">横幅（解像度）</label>
+                            <select id="widthSelect" class="w-full text-xs font-medium bg-white border border-slate-200 rounded-lg px-2.5 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                                <option value="1200">1200px（SNS標準）</option>
+                                <option value="1600">1600px</option>
+                                <option value="2000" selected>2000px（高画質）</option>
+                                <option value="2800">2800px</option>
+                                <option value="4000">4000px（超高画質）</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label for="formatSelect" class="block text-xs font-medium text-slate-600 mb-1">保存形式</label>
+                            <select id="formatSelect" class="w-full text-xs font-medium bg-white border border-slate-200 rounded-lg px-2.5 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                                <option value="image/jpeg" selected>JPEG (.jpg)</option>
+                                <option value="image/png">PNG (.png)</option>
+                                <option value="image/webp">WebP (.webp)</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- 画質スライダー -->
+                    <div id="qualityGroup" class="space-y-1">
+                        <div class="flex items-center justify-between text-xs text-slate-600">
+                            <span>画質</span>
+                            <span id="qualityValue" class="font-semibold text-indigo-600">92%</span>
+                        </div>
+                        <input type="range" id="qualityRange" min="50" max="100" value="92" class="w-full accent-indigo-600">
+                    </div>
+
+                    <div class="text-xs text-slate-500 bg-slate-50 rounded-lg px-3 py-2 flex items-center justify-between">
+                        <span>出力サイズ</span>
+                        <span id="outputDimensions" class="font-mono font-semibold text-slate-700">-</span>
+                    </div>
+
+                    <div class="space-y-2">
+                        <button id="downloadBtn" type="button" class="w-full bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white font-semibold py-3.5 px-6 rounded-xl shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2 text-sm sm:text-base">
+                            <i data-lucide="download-cloud" class="w-5 h-5"></i>
+                            コラージュ画像をダウンロードする
+                        </button>
+                        <button id="openImageModalBtn" type="button" class="w-full bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 font-medium py-2.5 px-4 rounded-xl transition-all flex items-center justify-center gap-2 text-xs sm:text-sm">
+                            <i data-lucide="smartphone" class="w-4 h-4"></i>
+                            スマホ用：長押しで保存する画像を表示
+                        </button>
+                    </div>
+                </section>
             </div>
 
+            <!-- 右カラム：プレビュー -->
+            <div class="lg:col-span-7 order-1 lg:order-2 lg:sticky lg:top-20">
+                <section class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+                    <div class="px-4 py-3 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex items-center gap-2">
+                            <h2 class="text-sm font-bold text-slate-800">プレビュー</h2>
+                            <span id="previewRatioBadge" class="text-[11px] font-mono font-semibold bg-slate-100 text-slate-600 px-2 py-0.5 rounded-md">-</span>
+                        </div>
+                        <span id="previewInfoText" class="text-xs text-slate-500"></span>
+                    </div>
+                    <div class="p-4 sm:p-6 canvas-bg flex flex-col items-center justify-center min-h-[300px] max-h-[75vh] overflow-auto gap-2">
+                        <canvas id="previewCanvas" class="max-w-full max-h-[62vh] shadow-xl rounded-sm bg-white transition-all duration-200"></canvas>
+                        <p class="text-[11px] text-slate-500 text-center">※スマホでダウンロードできない場合は、「長押しで保存する画像を表示」をお試しください</p>
+                    </div>
+                </section>
+            </div>
         </div>
     </main>
 
+    <!-- スマホ長押し保存用モーダル -->
+    <div id="saveModal" class="hidden fixed inset-0 z-50 bg-slate-900/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-lg w-full p-4 sm:p-5 space-y-3 shadow-2xl">
+            <div class="flex items-center justify-between">
+                <h3 class="text-sm font-bold text-slate-800">画像を長押しして保存</h3>
+                <button id="closeSaveModalBtn" type="button" class="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <p class="text-xs text-slate-500">下の画像を長押しして「写真に保存」または「画像を保存」を選んでください。</p>
+            <div class="bg-slate-100 rounded-xl p-2 flex items-center justify-center max-h-[65vh] overflow-auto">
+                <img id="saveModalImg" src="" alt="保存用コラージュ画像" class="max-w-full max-h-[60vh] rounded shadow">
+            </div>
+        </div>
+    </div>
+
     <!-- フッター -->
-    <footer class="py-6 text-center text-xs text-slate-400">
-        すべての処理はお使いのブラウザ内で行われます。画像が外部サーバーに送信されることはありません。
+    <footer class="py-5 text-center text-xs text-slate-400">
+        すべての画像処理はお使いのブラウザ内で行われ、外部サーバーへは送信されません。
     </footer>
 
     <script>
-        // Lucideアイコンの初期化
-        lucide.createIcons();
-
-        // アプリの状態管理
+        // ===========================
+        // 状態管理
+        // ===========================
         const state = {
-            images: [],          // { id, img, width, height, aspectRatio, name, src }
-            history: [],         // Undo用の並び順履歴
-            patterns: [],        // 生成されたレイアウトパターン配列
+            images: [],          // { id, name, img, width, height, ar, thumbUrl }
+            history: [],         // Undo用スナップショット
+            mode: 'row',         // 'row' | 'col'
+            patterns: [],        // 生成されたレイアウト候補
             selectedPatternIdx: 0,
-            draggedIdx: null,
-            layoutMode: 'rows',  // 'rows'（横で揃える）または 'cols'（縦で揃える）
-            tapOrderMode: false, // タップで順番指定モード
-            tapOrderIds: [],     // 選択された画像IDの順番配列
-            isListCollapsed: false
+            isTapOrderMode: false,
+            tapOrderIds: [],     // タップした順にidを格納
+            isListCollapsed: false,
+            draggedIdx: null
         };
 
-        // DOM要素
-        const dropZone = document.getElementById('dropZone');
+        let currentBlurPx = 24; // 10(弱) / 24(中) / 45(強)
+
+        // ===========================
+        // DOM参照
+        // ===========================
         const fileInput = document.getElementById('fileInput');
-        const selectFilesBtn = document.getElementById('selectFilesBtn');
-        const addMoreBtn = document.getElementById('addMoreBtn');
-        const undoBtn = document.getElementById('undoBtn');
-        const toggleListBtn = document.getElementById('toggleListBtn');
-        const toggleListText = document.getElementById('toggleListText');
-        const sortNameBtn = document.getElementById('sortNameBtn');
-        const sortAspectBtn = document.getElementById('sortAspectBtn');
-        const reverseBtn = document.getElementById('reverseBtn');
-        const tapOrderModeBtn = document.getElementById('tapOrderModeBtn');
-        const tapOrderBar = document.getElementById('tapOrderBar');
-        const tapOrderCount = document.getElementById('tapOrderCount');
-        const applyTapOrderBtn = document.getElementById('applyTapOrderBtn');
-        const cancelTapOrderBtn = document.getElementById('cancelTapOrderBtn');
-        const shuffleBtn = document.getElementById('shuffleBtn');
+        const dropZone = document.getElementById('dropZone');
+        const selectImagesBtn = document.getElementById('selectImagesBtn');
+        const addMoreImagesBtn = document.getElementById('addMoreImagesBtn');
         const resetAllBtn = document.getElementById('resetAllBtn');
-        const imageCountBadge = document.getElementById('imageCountBadge');
-        const listImageCount = document.getElementById('listImageCount');
+
         const uploadProgressContainer = document.getElementById('uploadProgressContainer');
         const uploadProgressText = document.getElementById('uploadProgressText');
         const uploadProgressPercent = document.getElementById('uploadProgressPercent');
         const uploadProgressBar = document.getElementById('uploadProgressBar');
+
         const imageListContainer = document.getElementById('imageListContainer');
-        const imageList = document.getElementById('imageList');
+        const imageCountBadge = document.getElementById('imageCountBadge');
+        const undoBtn = document.getElementById('undoBtn');
+        const toggleListBtn = document.getElementById('toggleListBtn');
+        const toggleListText = document.getElementById('toggleListText');
+        const imageListBody = document.getElementById('imageListBody');
+        const imageListGrid = document.getElementById('imageListGrid');
+
+        const sortByNameBtn = document.getElementById('sortByNameBtn');
+        const sortByAspectBtn = document.getElementById('sortByAspectBtn');
+        const reverseOrderBtn = document.getElementById('reverseOrderBtn');
+        const shuffleBtn = document.getElementById('shuffleBtn');
+        const tapOrderBtn = document.getElementById('tapOrderBtn');
+        const tapOrderBar = document.getElementById('tapOrderBar');
+        const tapOrderCount = document.getElementById('tapOrderCount');
+        const applyTapOrderBtn = document.getElementById('applyTapOrderBtn');
+        const cancelTapOrderBtn = document.getElementById('cancelTapOrderBtn');
+
         const workspaceSection = document.getElementById('workspaceSection');
+        const modeRowBtn = document.getElementById('modeRowBtn');
+        const modeColBtn = document.getElementById('modeColBtn');
         const patternGrid = document.getElementById('patternGrid');
-        const patternCountLabel = document.getElementById('patternCountLabel');
-        const modeRowsBtn = document.getElementById('modeRowsBtn');
-        const modeColsBtn = document.getElementById('modeColsBtn');
+
         const previewCanvas = document.getElementById('previewCanvas');
-        const selectedPatternTag = document.getElementById('selectedPatternTag');
-        const outputDimensionsInfo = document.getElementById('outputDimensionsInfo');
+        const previewRatioBadge = document.getElementById('previewRatioBadge');
+        const previewInfoText = document.getElementById('previewInfoText');
+
+        const frameRatioSelect = document.getElementById('frameRatioSelect');
+        const frameBgOptions = document.getElementById('frameBgOptions');
+        const frameBgTypeSelect = document.getElementById('frameBgTypeSelect');
+        const blurStrengthGroup = document.getElementById('blurStrengthGroup');
+        const blurBtns = document.querySelectorAll('.blur-btn');
+
         const widthSelect = document.getElementById('widthSelect');
         const formatSelect = document.getElementById('formatSelect');
-        const qualityWrapper = document.getElementById('qualityWrapper');
+        const qualityGroup = document.getElementById('qualityGroup');
         const qualityRange = document.getElementById('qualityRange');
         const qualityValue = document.getElementById('qualityValue');
-        const frameRatioSelect = document.getElementById('frameRatioSelect');
-        const frameBgTypeWrapper = document.getElementById('frameBgTypeWrapper');
-        const frameBgTypeSelect = document.getElementById('frameBgTypeSelect');
-        const frameBlurWrapper = document.getElementById('frameBlurWrapper');
-        const blurLevelBtns = document.querySelectorAll('.blur-level-btn');
-        let currentBlurPx = 24;
+        const outputDimensions = document.getElementById('outputDimensions');
+
         const downloadBtn = document.getElementById('downloadBtn');
+        const openImageModalBtn = document.getElementById('openImageModalBtn');
+        const saveModal = document.getElementById('saveModal');
+        const saveModalImg = document.getElementById('saveModalImg');
+        const closeSaveModalBtn = document.getElementById('closeSaveModalBtn');
         const toastContainer = document.getElementById('toastContainer');
 
-        // トースト通知を表示（alert代わり）
+        // ===========================
+        // ユーティリティ
+        // ===========================
         function showToast(message, type = 'info') {
             const toast = document.createElement('div');
-            const bgColor = type === 'error' ? 'bg-red-600' : type === 'success' ? 'bg-emerald-600' : 'bg-slate-800';
-            toast.className = `${bgColor} text-white text-xs sm:text-sm font-medium px-4 py-3 rounded-xl shadow-lg flex items-center gap-2 transition-all duration-300 opacity-0 translate-y-2 pointer-events-auto`;
+            const colors = {
+                info: 'bg-slate-800 text-white',
+                success: 'bg-emerald-600 text-white',
+                error: 'bg-rose-600 text-white'
+            };
+            toast.className = `${colors[type] || colors.info} text-xs font-medium px-4 py-3 rounded-xl shadow-lg pointer-events-auto transition-all duration-300 opacity-0 translate-y-[-8px]`;
             toast.textContent = message;
             toastContainer.appendChild(toast);
             requestAnimationFrame(() => {
-                toast.classList.remove('opacity-0', 'translate-y-2');
+                toast.classList.remove('opacity-0', 'translate-y-[-8px]');
             });
             setTimeout(() => {
-                toast.classList.add('opacity-0', 'translate-y-2');
+                toast.classList.add('opacity-0', 'translate-y-[-8px]');
                 setTimeout(() => toast.remove(), 300);
-            }, 3000);
+            }, 3200);
         }
 
-        // ファイル選択・ドロップイベント
-        dropZone.addEventListener('click', (e) => {
-            if (e.target.closest('button')) return;
-            fileInput.click();
-        });
-        selectFilesBtn.addEventListener('click', () => fileInput.click());
-        addMoreBtn.addEventListener('click', () => fileInput.click());
-
-        // 画像ファイルを判定するヘルパー（MIMEタイプが空のファイルにも対応）
-        function isImageFile(file) {
-            if (file.type && file.type.startsWith('image/')) return true;
-            return /\.(jpe?g|png|gif|webp|bmp|svg|avif|heic|heif)$/i.test(file.name);
-        }
-
-        dropZone.addEventListener('dragover', (e) => {
-            e.preventDefault();
-            dropZone.classList.add('drag-over');
-        });
-        dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
-        dropZone.addEventListener('drop', (e) => {
-            e.preventDefault();
-            dropZone.classList.remove('drag-over');
-            if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-                handleFiles(e.dataTransfer.files);
-            }
-        });
-
-        // ファイル選択inputのイベント
-        fileInput.addEventListener('change', (e) => {
-            if (e.target.files.length > 0) handleFiles(e.target.files);
-            fileInput.value = '';
-        });
-
-        // シャッフル・クリア・設定変更のイベント
-        function pushHistory() {
-            state.history.push(state.images.slice());
+        function saveHistory() {
+            const snapshot = state.images.slice();
+            state.history.push(snapshot);
             if (state.history.length > 20) state.history.shift();
-            if (undoBtn) undoBtn.disabled = false;
-        }
-
-        undoBtn.addEventListener('click', () => {
-            if (state.history.length === 0) return;
-            state.images = state.history.pop();
             undoBtn.disabled = state.history.length === 0;
-            updateWorkspace();
-            showToast('ひとつ前の並び順に戻しました');
-        });
-
-        toggleListBtn.addEventListener('click', () => {
-            state.isListCollapsed = !state.isListCollapsed;
-            if (state.isListCollapsed) {
-                imageList.classList.add('hidden');
-                toggleListText.textContent = '表示する';
-                toggleListBtn.querySelector('i')?.setAttribute('data-lucide', 'chevron-down');
-            } else {
-                imageList.classList.remove('hidden');
-                toggleListText.textContent = '隠す';
-                toggleListBtn.querySelector('i')?.setAttribute('data-lucide', 'chevron-up');
-            }
-            lucide.createIcons();
-        });
-
-        sortNameBtn.addEventListener('click', () => {
-            if (state.images.length < 2) return;
-            pushHistory();
-            state.images.sort((a, b) => a.name.localeCompare(b.name, 'ja', { numeric: true, sensitivity: 'base' }));
-            updateWorkspace();
-            showToast('ファイル名順（自然順）に並び替えました', 'success');
-        });
-
-        sortAspectBtn.addEventListener('click', () => {
-            if (state.images.length < 2) return;
-            pushHistory();
-            state.images.sort((a, b) => a.aspectRatio - b.aspectRatio);
-            updateWorkspace();
-            showToast('縦長 → 横長の順に並び替えました', 'success');
-        });
-
-        reverseBtn.addEventListener('click', () => {
-            if (state.images.length < 2) return;
-            pushHistory();
-            state.images.reverse();
-            updateWorkspace();
-            showToast('並び順を逆順にしました', 'success');
-        });
-
-        tapOrderModeBtn.addEventListener('click', () => {
-            if (state.images.length < 2) {
-                showToast('2枚以上の画像があるときに使えます');
-                return;
-            }
-            if (state.tapOrderMode) {
-                exitTapOrderMode();
-            } else {
-                state.tapOrderMode = true;
-                state.tapOrderIds = [];
-                tapOrderBar.classList.remove('hidden');
-                tapOrderModeBtn.classList.add('ring-2', 'ring-amber-400', 'bg-amber-100');
-                updateTapOrderCount();
-                renderImageList();
-                lucide.createIcons();
-            }
-        });
-
-        applyTapOrderBtn.addEventListener('click', () => {
-            applyTapOrder();
-        });
-
-        cancelTapOrderBtn.addEventListener('click', () => {
-            exitTapOrderMode();
-            showToast('順番指定をキャンセルしました');
-        });
-
-        function exitTapOrderMode() {
-            state.tapOrderMode = false;
-            state.tapOrderIds = [];
-            tapOrderBar.classList.add('hidden');
-            tapOrderModeBtn.classList.remove('ring-2', 'ring-amber-400', 'bg-amber-100');
-            renderImageList();
-            lucide.createIcons();
         }
 
-        function updateTapOrderCount() {
-            tapOrderCount.textContent = `${state.tapOrderIds.length} / ${state.images.length}`;
+        function formatAspectRatio(ar) {
+            if (!ar || !isFinite(ar)) return '-';
+            if (ar >= 1) return `${ar.toFixed(2)}:1`;
+            return `1:${(1 / ar).toFixed(2)}`;
         }
 
-        function applyTapOrder() {
-            if (state.tapOrderIds.length === 0) {
-                exitTapOrderMode();
-                return;
-            }
-            const idMap = new Map(state.images.map(img => [img.id, img]));
-            const ordered = state.tapOrderIds.map(id => idMap.get(id)).filter(Boolean);
-            const selectedSet = new Set(state.tapOrderIds);
-            // 未選択の画像があれば元の順番のまま後ろに続ける
-            const remaining = state.images.filter(img => !selectedSet.has(img.id));
-            pushHistory();
-            state.images = [...ordered, ...remaining];
-            state.tapOrderMode = false;
-            state.tapOrderIds = [];
-            tapOrderBar.classList.add('hidden');
-            tapOrderModeBtn.classList.remove('ring-2', 'ring-amber-400', 'bg-amber-100');
-            updateWorkspace();
-            showToast('指定した順番に並び替えました', 'success');
+        // 自然順ソート用
+        function naturalCompare(a, b) {
+            return a.localeCompare(b, 'ja', { numeric: true, sensitivity: 'base' });
         }
 
-        shuffleBtn.addEventListener('click', () => {
-            if (state.images.length < 2) return;
-            pushHistory();
-            for (let i = state.images.length - 1; i > 0; i--) {
-                const j = Math.floor(Math.random() * (i + 1));
-                [state.images[i], state.images[j]] = [state.images[j], state.images[i]];
-            }
-            updateWorkspace();
-            showToast('画像の順番をランダムにシャッフルしました', 'success');
-        });
-
-        resetAllBtn.addEventListener('click', () => {
-            state.images = [];
-            state.history = [];
-            if (undoBtn) undoBtn.disabled = true;
-            state.patterns = [];
-            state.selectedPatternIdx = 0;
-            updateWorkspace();
-            showToast('すべての画像をクリアしました');
-        });
-
-        // 揃え方向（横 / 縦）の切り替え
-        function setLayoutMode(mode) {
-            if (state.layoutMode === mode) return;
-            state.layoutMode = mode;
-            const activeClass = ['bg-white', 'text-indigo-700', 'shadow-sm'];
-            const inactiveClass = ['text-slate-600', 'hover:text-slate-900'];
-            if (mode === 'rows') {
-                modeRowsBtn.classList.add(...activeClass);
-                modeRowsBtn.classList.remove(...inactiveClass);
-                modeColsBtn.classList.remove(...activeClass);
-                modeColsBtn.classList.add(...inactiveClass);
-            } else {
-                modeColsBtn.classList.add(...activeClass);
-                modeColsBtn.classList.remove(...inactiveClass);
-                modeRowsBtn.classList.remove(...activeClass);
-                modeRowsBtn.classList.add(...inactiveClass);
-            }
-            state.selectedPatternIdx = 0;
-            if (state.images.length > 0) {
-                state.patterns = generatePatterns(state.images, state.layoutMode);
-                renderPatternGrid();
-                renderMainPreview();
-            }
-        }
-        modeRowsBtn.addEventListener('click', () => setLayoutMode('rows'));
-        modeColsBtn.addEventListener('click', () => setLayoutMode('cols'));
-
-        // 保存形式・画質・解像度の連動
-        formatSelect.addEventListener('change', () => {
-            const isPng = formatSelect.value === 'image/png';
-            qualityWrapper.classList.toggle('opacity-40', isPng);
-            qualityWrapper.classList.toggle('pointer-events-none', isPng);
-        });
-        qualityRange.addEventListener('input', () => {
-            qualityValue.textContent = `${qualityRange.value}%`;
-        });
-        widthSelect.addEventListener('change', () => {
-            if (state.patterns.length > 0) renderMainPreview();
-        });
-
-        // SNSフレーム・ぼかし背景の連動
-        function updateFrameControls() {
-            const hasFrame = frameRatioSelect.value !== 'none';
-            const isBlur = frameBgTypeSelect.value === 'blur' || frameBgTypeSelect.value === 'blur-mono';
-            frameBgTypeWrapper.classList.toggle('opacity-40', !hasFrame);
-            frameBgTypeWrapper.classList.toggle('pointer-events-none', !hasFrame);
-            frameBlurWrapper.classList.toggle('opacity-40', !(hasFrame && isBlur));
-            frameBlurWrapper.classList.toggle('pointer-events-none', !(hasFrame && isBlur));
-            if (state.patterns.length > 0) renderMainPreview();
-        }
-        frameRatioSelect.addEventListener('change', updateFrameControls);
-        frameBgTypeSelect.addEventListener('change', updateFrameControls);
-        blurLevelBtns.forEach(btn => {
-            btn.addEventListener('click', () => {
-                currentBlurPx = parseInt(btn.dataset.blurLevel, 10);
-                blurLevelBtns.forEach(b => {
-                    const isActive = b === btn;
-                    b.classList.toggle('bg-white', isActive);
-                    b.classList.toggle('text-indigo-700', isActive);
-                    b.classList.toggle('shadow-sm', isActive);
-                    b.classList.toggle('text-slate-600', !isActive);
-                });
-                if (state.patterns.length > 0 && frameRatioSelect.value !== 'none') renderMainPreview();
-            });
-        });
-
-        // 画像ファイルを読み込んで状態に追加（進捗メーター付き）
-        function handleFiles(fileList) {
-            const files = Array.from(fileList).filter(isImageFile);
+        // ===========================
+        // 画像読み込み
+        // ===========================
+        async function handleFiles(fileList) {
+            const files = Array.from(fileList).filter(f => f.type.startsWith('image/'));
             if (files.length === 0) {
                 showToast('画像ファイルを選択してください', 'error');
                 return;
             }
 
-            let loadedCount = 0;
-            const totalToLoad = files.length;
-            const newItems = new Array(totalToLoad);
+            if (state.images.length > 0) saveHistory();
 
-            // 進捗メーターを表示・初期化
             uploadProgressContainer.classList.remove('hidden');
-            uploadProgressBar.style.width = '0%';
-            uploadProgressPercent.textContent = '0%';
-            uploadProgressText.innerHTML = `<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i> 0 / ${totalToLoad} 枚 読み込み中...`;
-            lucide.createIcons();
+            const total = files.length;
+            let loaded = 0;
 
-            function updateProgress() {
-                const percent = Math.round((loadedCount / totalToLoad) * 100);
-                uploadProgressBar.style.width = `${percent}%`;
-                uploadProgressPercent.textContent = `${percent}%`;
-                uploadProgressText.innerHTML = `<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i> ${loadedCount} / ${totalToLoad} 枚 読み込み中...`;
-                if (loadedCount === totalToLoad) {
-                    setTimeout(() => {
-                        uploadProgressContainer.classList.add('hidden');
-                    }, 500);
+            for (const file of files) {
+                try {
+                    const item = await loadImageFile(file);
+                    state.images.push(item);
+                } catch (err) {
+                    console.warn('画像読み込みエラー:', file.name, err);
                 }
+                loaded++;
+                const pct = Math.round((loaded / total) * 100);
+                uploadProgressText.textContent = `画像を読み込み中... (${loaded}/${total})`;
+                uploadProgressPercent.textContent = `${pct}%`;
+                uploadProgressBar.style.width = `${pct}%`;
             }
 
-            files.forEach((file, idx) => {
-                const reader = new FileReader();
-                reader.onload = (ev) => {
-                    const img = new Image();
-                    img.onload = () => {
-                        newItems[idx] = {
-                            id: `${Date.now()}_${Math.random().toString(36).slice(2)}`,
-                            img,
-                            width: img.naturalWidth,
-                            height: img.naturalHeight,
-                            aspectRatio: img.naturalWidth / img.naturalHeight,
-                            name: file.name,
-                            src: ev.target.result
-                        };
-                        loadedCount++;
-                        updateProgress();
-                        if (loadedCount === totalToLoad) {
-                            state.images.push(...newItems.filter(Boolean));
-                            state.selectedPatternIdx = 0;
-                            updateWorkspace();
-                            showToast(`${totalToLoad} 枚の画像を追加しました`, 'success');
-                        }
-                    };
-                    img.onerror = () => {
-                        loadedCount++;
-                        updateProgress();
-                        if (loadedCount === totalToLoad) {
-                            state.images.push(...newItems.filter(Boolean));
-                            updateWorkspace();
-                        }
-                    };
-                    img.src = ev.target.result;
+            setTimeout(() => {
+                uploadProgressContainer.classList.add('hidden');
+            }, 400);
+
+            updateAllUI();
+            showToast(`${loaded}枚の画像を読み込みました`, 'success');
+        }
+
+        function loadImageFile(file) {
+            return new Promise((resolve, reject) => {
+                const url = URL.createObjectURL(file);
+                const img = new Image();
+                img.onload = () => {
+                    // サムネイル用縮小画像を生成してメモリ節約
+                    const thumbMax = 180;
+                    const ar = img.naturalWidth / img.naturalHeight;
+                    const tw = ar >= 1 ? thumbMax : Math.max(1, Math.round(thumbMax * ar));
+                    const th = ar >= 1 ? Math.max(1, Math.round(thumbMax / ar)) : thumbMax;
+                    const tc = document.createElement('canvas');
+                    tc.width = tw;
+                    tc.height = th;
+                    tc.getContext('2d').drawImage(img, 0, 0, tw, th);
+                    const thumbUrl = tc.toDataURL('image/jpeg', 0.72);
+
+                    resolve({
+                        id: `${Date.now()}_${Math.random().toString(36).slice(2, 9)}`,
+                        name: file.name,
+                        img,
+                        width: img.naturalWidth,
+                        height: img.naturalHeight,
+                        ar,
+                        thumbUrl,
+                        objectUrl: url
+                    });
                 };
-                reader.onerror = () => {
-                    loadedCount++;
-                    updateProgress();
-                    if (loadedCount === totalToLoad) {
-                        state.images.push(...newItems.filter(Boolean));
-                        updateWorkspace();
-                    }
+                img.onerror = () => {
+                    URL.revokeObjectURL(url);
+                    reject(new Error('load failed'));
                 };
-                reader.readAsDataURL(file);
+                img.src = url;
             });
         }
 
-        // 画面全体の更新
-        function updateWorkspace() {
-            const count = state.images.length;
-            if (listImageCount) listImageCount.textContent = `${count} 枚`;
-            if (count === 0) {
-                imageCountBadge.classList.add('hidden');
-                resetAllBtn.classList.add('hidden');
-                imageListContainer.classList.add('hidden');
-                workspaceSection.classList.add('hidden');
+        // ===========================
+        // レイアウト計算（隙間なし・トリミングなし）
+        // ===========================
+        function buildRowLayout(images, rowCount) {
+            const n = images.length;
+            const k = Math.max(1, Math.min(rowCount, n));
+            const baseCount = Math.floor(n / k);
+            const remainder = n % k;
+
+            const rows = [];
+            let idx = 0;
+            for (let r = 0; r < k; r++) {
+                const count = baseCount + (r < remainder ? 1 : 0);
+                rows.push(images.slice(idx, idx + count));
+                idx += count;
+            }
+
+            // 各行の合計AR: sum(w_i / h_row) = W / h_row => h_row = W / sumAR
+            const rowSumARs = rows.map(row => row.reduce((s, item) => s + item.ar, 0));
+            const totalNormalizedHeight = rowSumARs.reduce((s, sumAR) => s + (1 / sumAR), 0);
+            const ar = 1 / totalNormalizedHeight;
+
+            return { mode: 'row', count: k, groups: rows, ar, label: `${k}段` };
+        }
+
+        function buildColLayout(images, colCount) {
+            const n = images.length;
+            const k = Math.max(1, Math.min(colCount, n));
+            const baseCount = Math.floor(n / k);
+            const remainder = n % k;
+
+            const cols = [];
+            let idx = 0;
+            for (let c = 0; c < k; c++) {
+                const count = baseCount + (c < remainder ? 1 : 0);
+                cols.push(images.slice(idx, idx + count));
+                idx += count;
+            }
+
+            // 各列の合計(1/AR): sum(h_i / w_col) = H / w_col => w_col = H / sumInvAR
+            const colSumInvARs = cols.map(col => col.reduce((s, item) => s + (1 / item.ar), 0));
+            const totalNormalizedWidth = colSumInvARs.reduce((s, sumInv) => s + (1 / sumInv), 0);
+            const ar = totalNormalizedWidth;
+
+            return { mode: 'col', count: k, groups: cols, ar, label: `${k}列` };
+        }
+
+        // 正方形付近を優先して多様な候補を選ぶ
+        function generatePatterns() {
+            const n = state.images.length;
+            if (n === 0) {
+                state.patterns = [];
                 return;
             }
 
-            imageCountBadge.textContent = `${count} 枚選択中`;
-            imageCountBadge.classList.remove('hidden');
-            resetAllBtn.classList.remove('hidden');
-            imageListContainer.classList.remove('hidden');
-            workspaceSection.classList.remove('hidden');
-
-            renderImageList();
-            state.patterns = generatePatterns(state.images, state.layoutMode);
-            if (state.selectedPatternIdx >= state.patterns.length) {
-                state.selectedPatternIdx = 0;
-            }
-            renderPatternGrid();
-            renderMainPreview();
-            lucide.createIcons();
-        }
-
-        // 選択画像サムネイルリストの描画（並び替え・削除）
-        function renderImageList() {
-            imageList.innerHTML = '';
-            state.images.forEach((item, idx) => {
-                const card = document.createElement('div');
-                const orderIdx = state.tapOrderIds.indexOf(item.id);
-                const isPicked = orderIdx !== -1;
-
-                if (state.tapOrderMode) {
-                    card.draggable = false;
-                    card.className = `relative w-full border-2 rounded-xl p-1.5 flex flex-col gap-1.5 cursor-pointer transition-all select-none ${
-                        isPicked
-                            ? 'bg-amber-50 border-amber-500 shadow-md scale-[0.98]'
-                            : 'bg-slate-50 border-slate-200 hover:border-amber-300 opacity-75 hover:opacity-100'
-                    }`;
-
-                    card.innerHTML = `
-                        <div class="relative w-full aspect-square bg-slate-200 rounded-lg overflow-hidden">
-                            <img src="${item.src}" alt="${item.name}" class="w-full h-full object-cover pointer-events-none ${isPicked ? 'brightness-90' : ''}">
-                            ${isPicked
-                                ? `<div class="absolute inset-0 bg-amber-500/25 flex items-center justify-center">
-                                     <span class="w-9 h-9 bg-amber-600 text-white text-base font-bold rounded-full shadow-lg flex items-center justify-center border-2 border-white">${orderIdx + 1}</span>
-                                   </div>`
-                                : `<span class="absolute top-1 left-1 bg-slate-900/50 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-md">未選択</span>`
-                            }
-                        </div>
-                    `;
-
-                    card.addEventListener('click', () => {
-                        const existingPos = state.tapOrderIds.indexOf(item.id);
-                        if (existingPos !== -1) {
-                            // すでに選択済みなら解除
-                            state.tapOrderIds.splice(existingPos, 1);
-                        } else {
-                            // 順番に追加
-                            state.tapOrderIds.push(item.id);
-                        }
-                        updateTapOrderCount();
-                        if (state.tapOrderIds.length === state.images.length) {
-                            applyTapOrder();
-                        } else {
-                            renderImageList();
-                        }
-                    });
-                } else {
-                    card.draggable = true;
-                    card.className = 'relative w-full bg-slate-50 border border-slate-200 rounded-xl p-1.5 flex flex-col gap-1.5 cursor-grab active:cursor-grabbing hover:border-indigo-300 transition-all';
-
-                    card.innerHTML = `
-                        <div class="relative w-full aspect-square bg-slate-200 rounded-lg overflow-hidden">
-                            <img src="${item.src}" alt="${item.name}" class="w-full h-full object-cover pointer-events-none">
-                            <button type="button" data-action="jump" class="absolute top-1 left-1 bg-slate-900/80 hover:bg-indigo-600 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-md transition-colors cursor-pointer" title="クリックして番号指定で移動">
-                                ${idx + 1}
-                            </button>
-                            <button type="button" data-action="remove" class="absolute top-1 right-1 bg-white/90 hover:bg-red-500 hover:text-white text-slate-600 rounded-full p-0.5 shadow transition-colors" title="削除">
-                                <i data-lucide="x" class="w-3 h-3"></i>
-                            </button>
-                        </div>
-                        <div class="flex items-center justify-between gap-1">
-                            <button type="button" data-action="prev" class="flex-1 bg-white hover:bg-indigo-50 border border-slate-200 rounded-md py-1 flex items-center justify-center disabled:opacity-30" ${idx === 0 ? 'disabled' : ''} title="前へ">
-                                <i data-lucide="chevron-left" class="w-3.5 h-3.5"></i>
-                            </button>
-                            <button type="button" data-action="next" class="flex-1 bg-white hover:bg-indigo-50 border border-slate-200 rounded-md py-1 flex items-center justify-center disabled:opacity-30" ${idx === state.images.length - 1 ? 'disabled' : ''} title="次へ">
-                                <i data-lucide="chevron-right" class="w-3.5 h-3.5"></i>
-                            </button>
-                        </div>
-                    `;
-
-                    // 番号バッジをクリックで指定位置へジャンプ移動（入力欄をその場に表示）
-                    const jumpBtn = card.querySelector('[data-action="jump"]');
-                    jumpBtn.addEventListener('click', (e) => {
-                        e.stopPropagation();
-                        const input = document.createElement('input');
-                        input.type = 'number';
-                        input.min = '1';
-                        input.max = String(state.images.length);
-                        input.value = String(idx + 1);
-                        input.className = 'absolute top-1 left-1 w-11 bg-white text-slate-900 text-[11px] font-bold px-1 py-0.5 rounded-md border-2 border-indigo-500 shadow outline-none z-10';
-                        jumpBtn.replaceWith(input);
-                        input.focus();
-                        input.select();
-
-                        let committed = false;
-                        const commitJump = () => {
-                            if (committed) return;
-                            committed = true;
-                            const targetNum = parseInt(input.value, 10);
-                    if (!isNaN(targetNum) && targetNum >= 1 && targetNum <= state.images.length && targetNum - 1 !== idx) {
-                        pushHistory();
-                        const moved = state.images.splice(idx, 1)[0];
-                        state.images.splice(targetNum - 1, 0, moved);
-                        updateWorkspace();
-                        showToast(`${idx + 1} 番の画像を ${targetNum} 番目へ移動しました`, 'success');
-                    } else {
-                        renderImageList();
-                        lucide.createIcons();
-                    }
-                        };
-
-                        input.addEventListener('keydown', (ev) => {
-                            if (ev.key === 'Enter') {
-                                ev.preventDefault();
-                                commitJump();
-                            } else if (ev.key === 'Escape') {
-                                committed = true;
-                                renderImageList();
-                                lucide.createIcons();
-                            }
-                        });
-                        input.addEventListener('blur', commitJump);
-                        input.addEventListener('click', (ev) => ev.stopPropagation());
-                    });
-
-                    card.querySelector('[data-action="remove"]').addEventListener('click', (e) => {
-                        e.stopPropagation();
-                        pushHistory();
-                        state.images.splice(idx, 1);
-                        updateWorkspace();
-                    });
-                    card.querySelector('[data-action="prev"]').addEventListener('click', (e) => {
-                        e.stopPropagation();
-                        if (idx > 0) {
-                            pushHistory();
-                            [state.images[idx - 1], state.images[idx]] = [state.images[idx], state.images[idx - 1]];
-                            updateWorkspace();
-                        }
-                    });
-                    card.querySelector('[data-action="next"]').addEventListener('click', (e) => {
-                        e.stopPropagation();
-                        if (idx < state.images.length - 1) {
-                            pushHistory();
-                            [state.images[idx + 1], state.images[idx]] = [state.images[idx], state.images[idx + 1]];
-                            updateWorkspace();
-                        }
-                    });
-
-                    // ドラッグ＆ドロップ並び替え
-                    card.addEventListener('dragstart', () => {
-                        state.draggedIdx = idx;
-                        card.classList.add('dragging');
-                    });
-                    card.addEventListener('dragend', () => {
-                        card.classList.remove('dragging');
-                        state.draggedIdx = null;
-                    });
-                    card.addEventListener('dragover', (e) => e.preventDefault());
-                    card.addEventListener('drop', (e) => {
-                        e.preventDefault();
-                        if (state.draggedIdx === null || state.draggedIdx === idx) return;
-                        pushHistory();
-                        const moved = state.images.splice(state.draggedIdx, 1)[0];
-                        state.images.splice(idx, 0, moved);
-                        updateWorkspace();
-                    });
-                }
-
-                imageList.appendChild(card);
-            });
-        }
-
-        // トリミングなし・隙間なしのレイアウトパターンを複数生成（動的計画法）
-        function generatePatterns(images, mode = 'rows') {
-            const n = images.length;
-            // 横揃えはアスペクト比(w/h)、縦揃えは逆数(h/w)を基準に分割
-            const weights = images.map(img => mode === 'rows' ? img.aspectRatio : (1 / img.aspectRatio));
-            const prefixSum = [0];
-            for (let i = 0; i < n; i++) prefixSum.push(prefixSum[i] + weights[i]);
-            const totalWeight = prefixSum[n];
-
-            // 各グループ（行 or 列）の合計が均等に近くなるようにk個に分割
-            function partition(k) {
-                if (k === 1) return [images.slice()];
-                if (k >= n) return images.map(img => [img]);
-
-                const target = totalWeight / k;
-                const dp = Array.from({ length: k + 1 }, () => new Array(n + 1).fill(Infinity));
-                const split = Array.from({ length: k + 1 }, () => new Array(n + 1).fill(0));
-                dp[0][0] = 0;
-
-                for (let g = 1; g <= k; g++) {
-                    for (let i = g; i <= n; i++) {
-                        for (let j = g - 1; j < i; j++) {
-                            const sum = prefixSum[i] - prefixSum[j];
-                            const cost = dp[g - 1][j] + Math.pow(sum - target, 2);
-                            if (cost < dp[g][i]) {
-                                dp[g][i] = cost;
-                                split[g][i] = j;
-                            }
-                        }
-                    }
-                }
-
-                const groups = [];
-                let curr = n;
-                for (let g = k; g >= 1; g--) {
-                    const prev = split[g][curr];
-                    groups.unshift(images.slice(prev, curr));
-                    curr = prev;
-                }
-                return groups;
-            }
-
-            // 1〜n分割まで候補を作り、アスペクト比とラベルを算出
-            const patterns = [];
+            const all = [];
             for (let k = 1; k <= n; k++) {
-                const groups = partition(k);
-                let aspectRatio = 1;
-
-                if (mode === 'rows') {
-                    let totalInvHeight = 0;
-                    groups.forEach(row => {
-                        const rowAR = row.reduce((sum, img) => sum + img.aspectRatio, 0);
-                        totalInvHeight += 1 / rowAR;
-                    });
-                    aspectRatio = 1 / totalInvHeight;
-                } else {
-                    // 縦揃え：各列の高さを1としたときの幅の合計が全体のアスペクト比
-                    let totalWidth = 0;
-                    groups.forEach(col => {
-                        const colInvAR = col.reduce((sum, img) => sum + (1 / img.aspectRatio), 0);
-                        totalWidth += 1 / colInvAR;
-                    });
-                    aspectRatio = totalWidth;
-                }
-
-                // 極端に細長すぎるパターンは除外（ただし1枚や少ない場合は残す）
-                if (n > 2 && (aspectRatio > 4.5 || aspectRatio < 0.25)) continue;
-
-                let label = '横長';
-                if (aspectRatio >= 1.8) label = 'ワイド横長';
-                else if (aspectRatio >= 1.2) label = '横長';
-                else if (aspectRatio >= 0.85) label = 'ほぼ正方形';
-                else if (aspectRatio >= 0.55) label = '縦長';
-                else label = 'スリム縦長';
-
-                patterns.push({
-                    mode,
-                    numGroups: k,
-                    groups,
-                    aspectRatio,
-                    label
-                });
+                all.push(state.mode === 'row' ? buildRowLayout(state.images, k) : buildColLayout(state.images, k));
             }
 
-            // すべて除外されてしまった場合のフォールバック
-            if (patterns.length === 0) {
-                const groups = partition(Math.max(1, Math.round(Math.sqrt(n))));
-                let aspectRatio = 1;
-                if (mode === 'rows') {
-                    let totalInvHeight = 0;
-                    groups.forEach(row => {
-                        const rowAR = row.reduce((sum, img) => sum + img.aspectRatio, 0);
-                        totalInvHeight += 1 / rowAR;
-                    });
-                    aspectRatio = 1 / totalInvHeight;
-                } else {
-                    let totalWidth = 0;
-                    groups.forEach(col => {
-                        const colInvAR = col.reduce((sum, img) => sum + (1 / img.aspectRatio), 0);
-                        totalWidth += 1 / colInvAR;
-                    });
-                    aspectRatio = totalWidth;
-                }
-                patterns.push({
-                    mode,
-                    numGroups: groups.length,
-                    groups,
-                    aspectRatio,
-                    label: '標準'
-                });
-            }
-
-            // 多すぎる場合は、正方形（1:1）付近を必ず含めつつ横長〜縦長をバランスよく選出
-            if (patterns.length > 12) {
-                const picked = new Set();
-                // 目標アスペクト比（ワイド横長〜正方形〜スリム縦長）に最も近いパターンを選ぶ
-                const targetRatios = [3.5, 2.5, 1.9, 1.5, 1.25, 1.05, 1.0, 0.95, 0.8, 0.65, 0.5, 0.35];
-                targetRatios.forEach(tr => {
-                    let best = patterns[0];
+            if (all.length <= 12) {
+                state.patterns = all;
+            } else {
+                // 各ターゲット比率（ワイド横長〜正方形〜スリム縦長）に最も近い候補を優先選出
+                const targetARs = [2.4, 1.91, 1.5, 1.25, 1.08, 1.0, 0.92, 0.8, 0.67, 0.56, 0.45, 0.35];
+                const pickedMap = new Map();
+                for (const target of targetARs) {
+                    let best = all[0];
                     let bestDiff = Infinity;
-                    for (const p of patterns) {
-                        const diff = Math.abs(Math.log(p.aspectRatio / tr));
+                    for (const p of all) {
+                        const diff = Math.abs(Math.log(p.ar / target));
                         if (diff < bestDiff) {
                             bestDiff = diff;
                             best = p;
                         }
                     }
-                    picked.add(best);
-                });
-
-                // 12個に満たない場合は正方形に近い順や等間隔から補完
-                if (picked.size < 12) {
-                    const bySquareness = [...patterns].sort(
-                        (a, b) => Math.abs(Math.log(a.aspectRatio)) - Math.abs(Math.log(b.aspectRatio))
-                    );
-                    for (const p of bySquareness) {
-                        if (picked.size >= 12) break;
-                        picked.add(p);
+                    pickedMap.set(best.count, best);
+                }
+                // まだ12個未満なら均等に補完
+                if (pickedMap.size < 12) {
+                    const step = (all.length - 1) / 11;
+                    for (let i = 0; i < 12; i++) {
+                        const cand = all[Math.round(i * step)];
+                        pickedMap.set(cand.count, cand);
                     }
                 }
-
-                // アスペクト比が大きい順（横長 → 正方形 → 縦長）に並べて返す
-                return Array.from(picked).sort((a, b) => b.aspectRatio - a.aspectRatio);
+                state.patterns = Array.from(pickedMap.values()).sort((a, b) => b.ar - a.ar);
             }
-            return patterns;
+
+            if (state.selectedPatternIdx >= state.patterns.length) {
+                // 初回や枚数変更時は最も正方形（1.0）に近いものを選択
+                let bestIdx = 0;
+                let bestDiff = Infinity;
+                state.patterns.forEach((p, i) => {
+                    const diff = Math.abs(Math.log(p.ar));
+                    if (diff < bestDiff) {
+                        bestDiff = diff;
+                        bestIdx = i;
+                    }
+                });
+                state.selectedPatternIdx = bestIdx;
+            }
         }
 
-        // 指定した横幅でキャンバスに隙間なく描画（横揃え・縦揃え両対応）
+        // ===========================
+        // キャンバス描画
+        // ===========================
         function drawLayoutToCanvas(canvas, pattern, targetWidth) {
+            const outW = targetWidth;
+            const outH = Math.max(1, Math.round(outW / pattern.ar));
+            canvas.width = outW;
+            canvas.height = outH;
             const ctx = canvas.getContext('2d');
-            const totalHeight = Math.round(targetWidth / pattern.aspectRatio);
-
-            canvas.width = targetWidth;
-            canvas.height = totalHeight;
             ctx.fillStyle = '#ffffff';
-            ctx.fillRect(0, 0, targetWidth, totalHeight);
+            ctx.fillRect(0, 0, outW, outH);
 
-            if (pattern.mode === 'rows') {
-                const rowHeights = pattern.groups.map(row => {
-                    const rowAR = row.reduce((sum, img) => sum + img.aspectRatio, 0);
-                    return targetWidth / rowAR;
-                });
-
+            if (pattern.mode === 'row') {
                 let y = 0;
                 pattern.groups.forEach((row, rIdx) => {
-                    const nextY = (rIdx === pattern.groups.length - 1) ? totalHeight : Math.round(y + rowHeights[rIdx]);
-                    const h = nextY - y;
-                    let x = 0;
-                    const rowAR = row.reduce((sum, img) => sum + img.aspectRatio, 0);
+                    const sumAR = row.reduce((s, item) => s + item.ar, 0);
+                    const isLastRow = rIdx === pattern.groups.length - 1;
+                    const rowH = isLastRow ? (outH - y) : Math.round(outW / sumAR);
 
+                    let x = 0;
                     row.forEach((item, cIdx) => {
-                        const isLast = cIdx === row.length - 1;
-                        const w = isLast ? (targetWidth - x) : Math.round((item.aspectRatio / rowAR) * targetWidth);
-                        ctx.drawImage(item.img, x, y, w, h);
+                        const isLastCol = cIdx === row.length - 1;
+                        const w = isLastCol ? (outW - x) : Math.round(rowH * item.ar);
+                        ctx.drawImage(item.img, x, y, w, rowH);
                         x += w;
                     });
-                    y = nextY;
+                    y += rowH;
                 });
             } else {
-                // 縦で揃える（列ごと）
-                const colWidths = pattern.groups.map(col => {
-                    const colInvAR = col.reduce((sum, img) => sum + (1 / img.aspectRatio), 0);
-                    return totalHeight / colInvAR;
-                });
-
                 let x = 0;
                 pattern.groups.forEach((col, cIdx) => {
-                    const nextX = (cIdx === pattern.groups.length - 1) ? targetWidth : Math.round(x + colWidths[cIdx]);
-                    const w = nextX - x;
-                    let y = 0;
-                    const colInvAR = col.reduce((sum, img) => sum + (1 / img.aspectRatio), 0);
+                    const sumInvAR = col.reduce((s, item) => s + (1 / item.ar), 0);
+                    const isLastCol = cIdx === pattern.groups.length - 1;
+                    const colW = isLastCol ? (outW - x) : Math.round(outH / sumInvAR);
 
+                    let y = 0;
                     col.forEach((item, rIdx) => {
-                        const isLast = rIdx === col.length - 1;
-                        const h = isLast ? (totalHeight - y) : Math.round(((1 / item.aspectRatio) / colInvAR) * totalHeight);
-                        ctx.drawImage(item.img, x, y, w, h);
+                        const isLastRow = rIdx === col.length - 1;
+                        const h = isLastRow ? (outH - y) : Math.round(colW / item.ar);
+                        ctx.drawImage(item.img, x, y, colW, h);
                         y += h;
                     });
-                    x = nextX;
+                    x += colW;
                 });
             }
 
-            return { width: targetWidth, height: totalHeight };
+            return { width: outW, height: outH };
         }
 
-        // フレーム比率の数値変換ヘルパー
-        function getFrameAspectRatio(value) {
-            if (value === '1:1') return 1;
-            if (value === '4:5') return 4 / 5;
-            if (value === '1.91:1') return 1.91;
-            if (value === '9:16') return 9 / 16;
+        function parseFrameRatio(frameValue) {
+            if (frameValue === '1:1') return 1;
+            if (frameValue === '4:5') return 4 / 5;
+            if (frameValue === '1.91:1') return 1.91;
+            if (frameValue === '9:16') return 9 / 16;
             return null;
         }
 
-        // コラージュにSNS用フレーム（ぼかし背景・白・黒）を適用して描画
-        function drawFramedCanvas(targetCanvas, sourceCanvas, targetWidth, frameRatioValue, bgType, blurPx) {
-            const frameAR = getFrameAspectRatio(frameRatioValue);
-            const ctx = targetCanvas.getContext('2d');
-
-            if (!frameAR) {
-                const h = Math.round(targetWidth * (sourceCanvas.height / sourceCanvas.width));
-                targetCanvas.width = targetWidth;
-                targetCanvas.height = h;
-                ctx.drawImage(sourceCanvas, 0, 0, targetWidth, h);
-                return { width: targetWidth, height: h };
-            }
-
+        // SNSフレーム描画（iPhone/Safariでも確実に効くダウンサンプル方式のブラー）
+        function drawFramedCanvas(destCanvas, sourceCanvas, targetWidth, frameValue, bgType, blurPx) {
+            const frameAR = parseFrameRatio(frameValue);
             const frameW = targetWidth;
-            const frameH = Math.round(targetWidth / frameAR);
-            targetCanvas.width = frameW;
-            targetCanvas.height = frameH;
+            const frameH = Math.max(1, Math.round(frameW / frameAR));
 
-            // 背景の描画
+            destCanvas.width = frameW;
+            destCanvas.height = frameH;
+            const ctx = destCanvas.getContext('2d');
+
             if (bgType === 'white') {
                 ctx.fillStyle = '#ffffff';
                 ctx.fillRect(0, 0, frameW, frameH);
@@ -1139,7 +711,6 @@
                 ctx.fillStyle = '#000000';
                 ctx.fillRect(0, 0, frameW, frameH);
             } else {
-                // ぼかし背景（coverで画面いっぱいに拡大してブラー）
                 const srcAR = sourceCanvas.width / sourceCanvas.height;
                 let drawW, drawH;
                 if (srcAR > frameAR) {
@@ -1149,162 +720,597 @@
                     drawW = frameW;
                     drawH = frameW / srcAR;
                 }
-                const scaledBlur = Math.max(2, Math.round(blurPx * (targetWidth / 1000)));
-                ctx.save();
                 const isMono = bgType === 'blur-mono';
-                ctx.filter = isMono
-                    ? `blur(${scaledBlur}px) grayscale(100%)`
-                    : `blur(${scaledBlur}px)`;
-                // ぼかし端の透明・白抜けを防ぐため少しだけ余分に拡大して描画
-                const pad = scaledBlur * 2.5;
+                // 粗くならないよう十分な解像度を保ち、多段パスで滑らかにぼかす
+                const blurCanvas = document.createElement('canvas');
+                blurCanvas.width = Math.max(120, Math.round(drawW));
+                blurCanvas.height = Math.max(120, Math.round(drawH));
+                const bCtx = blurCanvas.getContext('2d');
+                bCtx.imageSmoothingEnabled = true;
+                bCtx.imageSmoothingQuality = 'high';
+
+                // ctx.filterが使える環境（Chrome/Edge/Firefox等）は元解像度のまま滑らかにぼかす
+                const supportsFilter = typeof bCtx.filter === 'string';
+                if (supportsFilter) {
+                    const scaledBlur = Math.max(4, Math.round(blurPx * (frameW / 1000)));
+                    bCtx.filter = isMono
+                        ? `grayscale(100%) blur(${scaledBlur}px)`
+                        : `blur(${scaledBlur}px)`;
+                    const pad = scaledBlur * 2;
+                    bCtx.drawImage(sourceCanvas, -pad, -pad, blurCanvas.width + pad * 2, blurCanvas.height + pad * 2);
+                    bCtx.filter = 'none';
+                } else {
+                    // Safari等のフォールバック：段階的に縮小・拡大を繰り返して粗さを防ぐ
+                    const steps = blurPx <= 12 ? 2 : blurPx <= 28 ? 3 : 4;
+                    let curW = Math.max(60, Math.round(drawW * 0.5));
+                    let curH = Math.max(60, Math.round(drawH * 0.5));
+                    const tempCanvas = document.createElement('canvas');
+                    tempCanvas.width = curW;
+                    tempCanvas.height = curH;
+                    const tCtx = tempCanvas.getContext('2d');
+                    tCtx.imageSmoothingEnabled = true;
+                    tCtx.imageSmoothingQuality = 'high';
+                    tCtx.drawImage(sourceCanvas, 0, 0, curW, curH);
+
+                    for (let s = 0; s < steps; s++) {
+                        const nextW = Math.max(32, Math.round(curW * 0.65));
+                        const nextH = Math.max(32, Math.round(curH * 0.65));
+                        const passCanvas = document.createElement('canvas');
+                        passCanvas.width = nextW;
+                        passCanvas.height = nextH;
+                        const pCtx = passCanvas.getContext('2d');
+                        pCtx.imageSmoothingEnabled = true;
+                        pCtx.imageSmoothingQuality = 'high';
+                        pCtx.drawImage(tempCanvas, 0, 0, nextW, nextH);
+                        tempCanvas.width = nextW;
+                        tempCanvas.height = nextH;
+                        tCtx.imageSmoothingEnabled = true;
+                        tCtx.imageSmoothingQuality = 'high';
+                        tCtx.drawImage(passCanvas, 0, 0);
+                        curW = nextW;
+                        curH = nextH;
+                    }
+
+                    if (isMono) {
+                        const imgData = tCtx.getImageData(0, 0, curW, curH);
+                        const d = imgData.data;
+                        for (let i = 0; i < d.length; i += 4) {
+                            const gray = Math.round(d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114);
+                            d[i] = gray;
+                            d[i + 1] = gray;
+                            d[i + 2] = gray;
+                        }
+                        tCtx.putImageData(imgData, 0, 0);
+                    }
+                    bCtx.drawImage(tempCanvas, 0, 0, blurCanvas.width, blurCanvas.height);
+                }
+
+                ctx.save();
+                ctx.imageSmoothingEnabled = true;
+                ctx.imageSmoothingQuality = 'high';
                 ctx.drawImage(
-                    sourceCanvas,
-                    (frameW - drawW) / 2 - pad,
-                    (frameH - drawH) / 2 - pad,
-                    drawW + pad * 2,
-                    drawH + pad * 2
+                    blurCanvas,
+                    (frameW - drawW) / 2,
+                    (frameH - drawH) / 2,
+                    drawW,
+                    drawH
                 );
                 ctx.restore();
             }
 
-            // 中央に元のコラージュ画像を切り抜きなし（contain）で配置
+            // 中央に元コラージュをトリミングなし（contain）で配置
             const srcAR = sourceCanvas.width / sourceCanvas.height;
             let fgW, fgH;
             if (srcAR > frameAR) {
                 fgW = frameW;
-                fgH = Math.round(frameW / srcAR);
+                fgH = frameW / srcAR;
             } else {
                 fgH = frameH;
-                fgW = Math.round(frameH * srcAR);
+                fgW = frameH * srcAR;
             }
-            const fgX = Math.round((frameW - fgW) / 2);
-            const fgY = Math.round((frameH - fgH) / 2);
-            ctx.drawImage(sourceCanvas, fgX, fgY, fgW, fgH);
+            ctx.drawImage(sourceCanvas, (frameW - fgW) / 2, (frameH - fgH) / 2, fgW, fgH);
 
             return { width: frameW, height: frameH };
         }
 
-        // パターン一覧のサムネイルを描画
+        // ===========================
+        // UI描画
+        // ===========================
+        function updateAllUI() {
+            const hasImages = state.images.length > 0;
+            resetAllBtn.classList.toggle('hidden', !hasImages);
+            imageListContainer.classList.toggle('hidden', !hasImages);
+            workspaceSection.classList.toggle('hidden', !hasImages);
+            imageCountBadge.textContent = `${state.images.length}枚`;
+            undoBtn.disabled = state.history.length === 0;
+
+            if (!hasImages) return;
+
+            renderImageList();
+            generatePatterns();
+            renderPatternGrid();
+            renderPreview();
+            lucide.createIcons();
+        }
+
+        function renderImageList() {
+            imageListGrid.innerHTML = '';
+            state.images.forEach((item, idx) => {
+                const card = document.createElement('div');
+                const tapIdx = state.tapOrderIds.indexOf(item.id);
+                const isSelectedInTap = tapIdx !== -1;
+
+                card.className = `relative group bg-white rounded-xl border-2 overflow-hidden shadow-sm transition-all select-none ${
+                    state.isTapOrderMode
+                        ? isSelectedInTap
+                            ? 'border-amber-500 ring-2 ring-amber-300 cursor-pointer'
+                            : 'border-slate-200 opacity-60 hover:opacity-100 cursor-pointer'
+                        : 'border-slate-200 cursor-grab active:cursor-grabbing'
+                }`;
+                card.draggable = !state.isTapOrderMode;
+
+                // サムネイル
+                const img = document.createElement('img');
+                img.src = item.thumbUrl;
+                img.alt = item.name;
+                img.className = 'w-full aspect-square object-cover pointer-events-none';
+                card.appendChild(img);
+
+                // タップ順番指定モード時の中央バッジ
+                if (state.isTapOrderMode) {
+                    if (isSelectedInTap) {
+                        const badge = document.createElement('div');
+                        badge.className = 'absolute inset-0 bg-amber-500/25 flex items-center justify-center';
+                        badge.innerHTML = `<span class="w-9 h-9 rounded-full bg-amber-600 text-white font-bold text-base flex items-center justify-center shadow-lg">${tapIdx + 1}</span>`;
+                        card.appendChild(badge);
+                    }
+                    card.addEventListener('click', () => handleTapOrderClick(item.id));
+                } else {
+                    // 左上：番号バッジ（クリックでジャンプ移動）
+                    const numBadge = document.createElement('button');
+                    numBadge.type = 'button';
+                    numBadge.title = 'クリックして順番をジャンプ移動';
+                    numBadge.className = 'absolute top-1 left-1 min-w-[22px] h-[22px] px-1 rounded-md bg-slate-900/75 hover:bg-indigo-600 text-white text-[11px] font-bold flex items-center justify-center transition-colors';
+                    numBadge.textContent = idx + 1;
+                    numBadge.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        openJumpInput(numBadge, idx);
+                    });
+                    card.appendChild(numBadge);
+
+                    // 右上：削除ボタン
+                    const delBtn = document.createElement('button');
+                    delBtn.type = 'button';
+                    delBtn.title = '削除';
+                    delBtn.className = 'absolute top-1 right-1 w-6 h-6 rounded-md bg-rose-600/85 hover:bg-rose-600 text-white flex items-center justify-center opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity';
+                    delBtn.innerHTML = '<i data-lucide="x" class="w-3.5 h-3.5"></i>';
+                    delBtn.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        saveHistory();
+                        state.images.splice(idx, 1);
+                        updateAllUI();
+                    });
+                    card.appendChild(delBtn);
+
+                    // ドラッグ＆ドロップ並び替え
+                    card.addEventListener('dragstart', (e) => {
+                        state.draggedIdx = idx;
+                        card.classList.add('dragging');
+                        e.dataTransfer.effectAllowed = 'move';
+                    });
+                    card.addEventListener('dragend', () => {
+                        state.draggedIdx = null;
+                        card.classList.remove('dragging');
+                        document.querySelectorAll('.drag-over').forEach(el => el.classList.remove('drag-over'));
+                    });
+                    card.addEventListener('dragover', (e) => {
+                        e.preventDefault();
+                        if (state.draggedIdx !== null && state.draggedIdx !== idx) {
+                            card.classList.add('drag-over');
+                        }
+                    });
+                    card.addEventListener('dragleave', () => {
+                        card.classList.remove('drag-over');
+                    });
+                    card.addEventListener('drop', (e) => {
+                        e.preventDefault();
+                        card.classList.remove('drag-over');
+                        if (state.draggedIdx === null || state.draggedIdx === idx) return;
+                        saveHistory();
+                        const [moved] = state.images.splice(state.draggedIdx, 1);
+                        state.images.splice(idx, 0, moved);
+                        state.draggedIdx = null;
+                        updateAllUI();
+                    });
+                }
+
+                imageListGrid.appendChild(card);
+            });
+        }
+
+        function openJumpInput(badgeEl, currentIdx) {
+            const input = document.createElement('input');
+            input.type = 'number';
+            input.min = 1;
+            input.max = state.images.length;
+            input.value = currentIdx + 1;
+            input.className = 'absolute top-1 left-1 w-12 h-6 px-1 rounded-md bg-white text-slate-900 border-2 border-indigo-600 text-xs font-bold text-center focus:outline-none z-10';
+            badgeEl.replaceWith(input);
+            input.focus();
+            input.select();
+
+            let done = false;
+            const commit = () => {
+                if (done) return;
+                done = true;
+                const val = parseInt(input.value, 10);
+                if (!isNaN(val) && val >= 1 && val <= state.images.length && val - 1 !== currentIdx) {
+                    saveHistory();
+                    const [moved] = state.images.splice(currentIdx, 1);
+                    state.images.splice(val - 1, 0, moved);
+                    updateAllUI();
+                    showToast(`${currentIdx + 1}番目を ${val}番目 へ移動しました`, 'info');
+                } else {
+                    renderImageList();
+                    lucide.createIcons();
+                }
+            };
+            input.addEventListener('blur', commit);
+            input.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') commit();
+                if (e.key === 'Escape') {
+                    done = true;
+                    renderImageList();
+                    lucide.createIcons();
+                }
+            });
+        }
+
+        function handleTapOrderClick(id) {
+            const existingIdx = state.tapOrderIds.indexOf(id);
+            if (existingIdx !== -1) {
+                state.tapOrderIds.splice(existingIdx, 1);
+            } else {
+                state.tapOrderIds.push(id);
+            }
+            tapOrderCount.textContent = state.tapOrderIds.length;
+            if (state.tapOrderIds.length === state.images.length) {
+                applyTapOrder();
+            } else {
+                renderImageList();
+            }
+        }
+
+        function applyTapOrder() {
+            if (state.tapOrderIds.length > 0) {
+                saveHistory();
+                const map = new Map(state.images.map(item => [item.id, item]));
+                const ordered = state.tapOrderIds.map(id => map.get(id)).filter(Boolean);
+                const remaining = state.images.filter(item => !state.tapOrderIds.includes(item.id));
+                state.images = [...ordered, ...remaining];
+            }
+            state.isTapOrderMode = false;
+            state.tapOrderIds = [];
+            tapOrderBar.classList.add('hidden');
+            updateAllUI();
+            showToast('タップした順番に並び替えました', 'success');
+        }
+
         function renderPatternGrid() {
             patternGrid.innerHTML = '';
-            if (patternCountLabel) {
-                patternCountLabel.textContent = `${state.patterns.length} パターン`;
-            }
-
             state.patterns.forEach((pattern, idx) => {
                 const isSelected = idx === state.selectedPatternIdx;
                 const btn = document.createElement('button');
-                btn.className = `group text-left rounded-xl p-2.5 border-2 transition-all flex flex-col gap-2 ${
+                btn.type = 'button';
+                btn.className = `p-2 rounded-xl border-2 transition-all flex flex-col items-center gap-1.5 ${
                     isSelected
-                        ? 'border-indigo-600 bg-indigo-50/60 shadow-sm'
-                        : 'border-slate-200 bg-white hover:border-indigo-300 hover:bg-slate-50'
+                        ? 'border-indigo-600 bg-indigo-50/70 shadow-sm'
+                        : 'border-slate-200 hover:border-indigo-300 bg-white'
                 }`;
 
-                // 小さなプレビューキャンバスを生成
-                const thumbContainer = document.createElement('div');
-                thumbContainer.className = 'w-full h-24 bg-slate-100 rounded-lg flex items-center justify-center p-1.5 overflow-hidden';
+                const c = document.createElement('canvas');
+                c.className = 'w-full h-14 object-contain rounded bg-slate-100';
+                drawLayoutToCanvas(c, pattern, 140);
+                btn.appendChild(c);
 
-                const thumbCanvas = document.createElement('canvas');
-                thumbCanvas.className = 'max-w-full max-h-full shadow-sm rounded-[2px]';
-                drawLayoutToCanvas(thumbCanvas, pattern, 240);
-                thumbContainer.appendChild(thumbCanvas);
-
-                const unit = pattern.mode === 'rows' ? '段' : '列';
-                const ratioText = pattern.aspectRatio >= 1
-                    ? `${pattern.aspectRatio.toFixed(2)}:1`
-                    : `1:${(1 / pattern.aspectRatio).toFixed(2)}`;
-                const info = document.createElement('div');
-                info.className = 'flex items-center justify-between w-full';
-                info.innerHTML = `
-                    <span class="text-xs font-bold ${isSelected ? 'text-indigo-700' : 'text-slate-700'}">${pattern.label}</span>
-                    <span class="text-[10px] font-medium text-slate-400">${pattern.numGroups}${unit} · ${ratioText}</span>
+                const isNearSquare = Math.abs(Math.log(pattern.ar)) < 0.12;
+                const meta = document.createElement('div');
+                meta.className = 'text-center leading-tight';
+                meta.innerHTML = `
+                    <div class="text-[11px] font-bold ${isSelected ? 'text-indigo-700' : 'text-slate-700'}">${pattern.label}${isNearSquare ? ' ⭐' : ''}</div>
+                    <div class="text-[10px] font-mono text-slate-500">${formatAspectRatio(pattern.ar)}</div>
                 `;
-
-                btn.appendChild(thumbContainer);
-                btn.appendChild(info);
+                btn.appendChild(meta);
 
                 btn.addEventListener('click', () => {
                     state.selectedPatternIdx = idx;
                     renderPatternGrid();
-                    renderMainPreview();
+                    renderPreview();
                 });
 
                 patternGrid.appendChild(btn);
             });
         }
 
-        // メインの大きなプレビューを描画
-        function renderMainPreview() {
+        function renderPreview() {
             const pattern = state.patterns[state.selectedPatternIdx];
             if (!pattern) return;
 
-            const previewWidth = 1000;
+            const previewMaxW = 900;
+            const collageCanvas = document.createElement('canvas');
+            drawLayoutToCanvas(collageCanvas, pattern, previewMaxW);
+
             const frameValue = frameRatioSelect.value;
             const bgType = frameBgTypeSelect.value;
-            const blurPx = currentBlurPx;
-            const frameAR = getFrameAspectRatio(frameValue);
+            const outWidth = parseInt(widthSelect.value, 10);
 
-            if (!frameAR) {
-                drawLayoutToCanvas(previewCanvas, pattern, previewWidth);
+            let outDims;
+            if (frameValue !== 'none') {
+                drawFramedCanvas(previewCanvas, collageCanvas, previewMaxW, frameValue, bgType, currentBlurPx);
+                const frameAR = parseFrameRatio(frameValue);
+                outDims = { width: outWidth, height: Math.max(1, Math.round(outWidth / frameAR)) };
+                previewRatioBadge.textContent = frameValue;
             } else {
-                const tempCanvas = document.createElement('canvas');
-                drawLayoutToCanvas(tempCanvas, pattern, previewWidth);
-                drawFramedCanvas(previewCanvas, tempCanvas, previewWidth, frameValue, bgType, blurPx);
+                previewCanvas.width = collageCanvas.width;
+                previewCanvas.height = collageCanvas.height;
+                previewCanvas.getContext('2d').drawImage(collageCanvas, 0, 0);
+                outDims = { width: outWidth, height: Math.max(1, Math.round(outWidth / pattern.ar)) };
+                previewRatioBadge.textContent = formatAspectRatio(pattern.ar);
             }
 
-            const targetOutWidth = parseInt(widthSelect.value, 10);
-            const targetOutHeight = frameAR
-                ? Math.round(targetOutWidth / frameAR)
-                : Math.round(targetOutWidth / pattern.aspectRatio);
-            const unit = pattern.mode === 'rows' ? '段' : '列';
-            const ratioText = pattern.aspectRatio >= 1
-                ? `${pattern.aspectRatio.toFixed(2)}:1`
-                : `1:${(1 / pattern.aspectRatio).toFixed(2)}`;
-
-            const frameTag = frameAR ? ` ＋ 枠 ${frameValue}` : '';
-            selectedPatternTag.textContent = `${pattern.label}（${pattern.numGroups}${unit}構成・比率 ${ratioText}${frameTag}）`;
-            outputDimensionsInfo.textContent = `出力サイズ: ${targetOutWidth} × ${targetOutHeight} px`;
+            previewInfoText.textContent = `${pattern.label} / ${state.images.length}枚`;
+            outputDimensions.textContent = `${outDims.width} × ${outDims.height} px`;
         }
 
-        // ダウンロード処理
-        downloadBtn.addEventListener('click', () => {
+        function buildExportCanvas() {
             const pattern = state.patterns[state.selectedPatternIdx];
-            if (!pattern) return;
+            if (!pattern) return null;
 
             const outWidth = parseInt(widthSelect.value, 10);
-            const mimeType = formatSelect.value;
-            const quality = parseInt(qualityRange.value, 10) / 100;
             const frameValue = frameRatioSelect.value;
             const bgType = frameBgTypeSelect.value;
-            const blurPx = currentBlurPx;
 
-            // 高解像度のオフスクリーンキャンバスで最終レンダリング
             const collageCanvas = document.createElement('canvas');
             let dims = drawLayoutToCanvas(collageCanvas, pattern, outWidth);
 
             let exportCanvas = collageCanvas;
             if (frameValue !== 'none') {
                 exportCanvas = document.createElement('canvas');
-                dims = drawFramedCanvas(exportCanvas, collageCanvas, outWidth, frameValue, bgType, blurPx);
+                dims = drawFramedCanvas(exportCanvas, collageCanvas, outWidth, frameValue, bgType, currentBlurPx);
             }
+            return { canvas: exportCanvas, dims };
+        }
 
+        // ===========================
+        // イベントリスナー
+        // ===========================
+        selectImagesBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            fileInput.click();
+        });
+        addMoreImagesBtn.addEventListener('click', () => fileInput.click());
+        dropZone.addEventListener('click', () => fileInput.click());
+        fileInput.addEventListener('change', (e) => {
+            if (e.target.files.length > 0) {
+                handleFiles(e.target.files);
+                fileInput.value = '';
+            }
+        });
+
+        dropZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            dropZone.classList.add('border-indigo-500', 'bg-indigo-50');
+        });
+        dropZone.addEventListener('dragleave', () => {
+            dropZone.classList.remove('border-indigo-500', 'bg-indigo-50');
+        });
+        dropZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dropZone.classList.remove('border-indigo-500', 'bg-indigo-50');
+            if (e.dataTransfer.files.length > 0) {
+                handleFiles(e.dataTransfer.files);
+            }
+        });
+
+        resetAllBtn.addEventListener('click', () => {
+            state.images.forEach(item => {
+                if (item.objectUrl) URL.revokeObjectURL(item.objectUrl);
+            });
+            state.images = [];
+            state.history = [];
+            state.patterns = [];
+            state.isTapOrderMode = false;
+            state.tapOrderIds = [];
+            tapOrderBar.classList.add('hidden');
+            updateAllUI();
+            showToast('すべての画像をクリアしました', 'info');
+        });
+
+        undoBtn.addEventListener('click', () => {
+            if (state.history.length === 0) return;
+            state.images = state.history.pop();
+            updateAllUI();
+            showToast('ひとつ前の並び順に戻しました', 'info');
+        });
+
+        toggleListBtn.addEventListener('click', () => {
+            state.isListCollapsed = !state.isListCollapsed;
+            imageListBody.classList.toggle('hidden', state.isListCollapsed);
+            toggleListText.textContent = state.isListCollapsed ? '表示する' : '隠す';
+        });
+
+        sortByNameBtn.addEventListener('click', () => {
+            saveHistory();
+            state.images.sort((a, b) => naturalCompare(a.name, b.name));
+            updateAllUI();
+            showToast('ファイル名順に並び替えました', 'info');
+        });
+
+        sortByAspectBtn.addEventListener('click', () => {
+            saveHistory();
+            state.images.sort((a, b) => a.ar - b.ar);
+            updateAllUI();
+            showToast('縦横比順（縦長→横長）に並び替えました', 'info');
+        });
+
+        reverseOrderBtn.addEventListener('click', () => {
+            saveHistory();
+            state.images.reverse();
+            updateAllUI();
+            showToast('並び順を反転しました', 'info');
+        });
+
+        shuffleBtn.addEventListener('click', () => {
+            saveHistory();
+            for (let i = state.images.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [state.images[i], state.images[j]] = [state.images[j], state.images[i]];
+            }
+            updateAllUI();
+            showToast('ランダムにシャッフルしました', 'info');
+        });
+
+        tapOrderBtn.addEventListener('click', () => {
+            state.isTapOrderMode = true;
+            state.tapOrderIds = [];
+            state.isListCollapsed = false;
+            imageListBody.classList.remove('hidden');
+            toggleListText.textContent = '隠す';
+            tapOrderCount.textContent = '0';
+            tapOrderBar.classList.remove('hidden');
+            renderImageList();
+        });
+
+        applyTapOrderBtn.addEventListener('click', applyTapOrder);
+        cancelTapOrderBtn.addEventListener('click', () => {
+            state.isTapOrderMode = false;
+            state.tapOrderIds = [];
+            tapOrderBar.classList.add('hidden');
+            renderImageList();
+            lucide.createIcons();
+        });
+
+        modeRowBtn.addEventListener('click', () => {
+            state.mode = 'row';
+            modeRowBtn.className = 'text-xs font-semibold px-3 py-1 rounded-lg bg-white text-indigo-700 shadow-sm transition-all';
+            modeColBtn.className = 'text-xs font-semibold px-3 py-1 rounded-lg text-slate-600 hover:text-slate-900 transition-all';
+            generatePatterns();
+            renderPatternGrid();
+            renderPreview();
+        });
+
+        modeColBtn.addEventListener('click', () => {
+            state.mode = 'col';
+            modeColBtn.className = 'text-xs font-semibold px-3 py-1 rounded-lg bg-white text-indigo-700 shadow-sm transition-all';
+            modeRowBtn.className = 'text-xs font-semibold px-3 py-1 rounded-lg text-slate-600 hover:text-slate-900 transition-all';
+            generatePatterns();
+            renderPatternGrid();
+            renderPreview();
+        });
+
+        function updateFrameControlsVisibility() {
+            const hasFrame = frameRatioSelect.value !== 'none';
+            const isBlur = frameBgTypeSelect.value === 'blur-color' || frameBgTypeSelect.value === 'blur-mono';
+            frameBgOptions.classList.toggle('hidden', !hasFrame);
+            blurStrengthGroup.classList.toggle('hidden', !(hasFrame && isBlur));
+        }
+
+        frameRatioSelect.addEventListener('change', () => {
+            updateFrameControlsVisibility();
+            renderPreview();
+        });
+        frameBgTypeSelect.addEventListener('change', () => {
+            updateFrameControlsVisibility();
+            renderPreview();
+        });
+
+        blurBtns.forEach(btn => {
+            btn.addEventListener('click', () => {
+                currentBlurPx = parseInt(btn.dataset.blur, 10);
+                blurBtns.forEach(b => {
+                    const active = b === btn;
+                    b.className = active
+                        ? 'blur-btn text-xs font-semibold py-1.5 rounded-lg border border-indigo-600 bg-indigo-50 text-indigo-700 transition-all'
+                        : 'blur-btn text-xs font-semibold py-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 transition-all';
+                });
+                renderPreview();
+            });
+        });
+
+        widthSelect.addEventListener('change', renderPreview);
+        formatSelect.addEventListener('change', () => {
+            const isLossy = formatSelect.value !== 'image/png';
+            qualityGroup.classList.toggle('hidden', !isLossy);
+        });
+        qualityRange.addEventListener('input', () => {
+            qualityValue.textContent = `${qualityRange.value}%`;
+        });
+
+        downloadBtn.addEventListener('click', () => {
+            const built = buildExportCanvas();
+            if (!built) return;
+
+            const { canvas: exportCanvas, dims } = built;
+            const mimeType = formatSelect.value;
+            const quality = parseInt(qualityRange.value, 10) / 100;
             const ext = mimeType === 'image/png' ? 'png' : mimeType === 'image/webp' ? 'webp' : 'jpg';
             const filename = `collage_${dims.width}x${dims.height}_${Date.now()}.${ext}`;
 
             try {
-                const dataUrl = exportCanvas.toDataURL(mimeType, mimeType === 'image/png' ? undefined : quality);
-                const link = document.createElement('a');
-                link.download = filename;
-                link.href = dataUrl;
-                document.body.appendChild(link);
-                link.click();
-                document.body.removeChild(link);
-                showToast(`画像をダウンロードしました（${dims.width}×${dims.height}px）`, 'success');
+                if (exportCanvas.toBlob) {
+                    exportCanvas.toBlob((blob) => {
+                        if (!blob) {
+                            showToast('画像の生成に失敗しました。「長押しで保存」をお試しください', 'error');
+                            return;
+                        }
+                        const url = URL.createObjectURL(blob);
+                        const link = document.createElement('a');
+                        link.download = filename;
+                        link.href = url;
+                        document.body.appendChild(link);
+                        link.click();
+                        document.body.removeChild(link);
+                        setTimeout(() => URL.revokeObjectURL(url), 5000);
+                        showToast(`画像をダウンロードしました（${dims.width}×${dims.height}px）`, 'success');
+                    }, mimeType, mimeType === 'image/png' ? undefined : quality);
+                } else {
+                    const dataUrl = exportCanvas.toDataURL(mimeType, mimeType === 'image/png' ? undefined : quality);
+                    const link = document.createElement('a');
+                    link.download = filename;
+                    link.href = dataUrl;
+                    document.body.appendChild(link);
+                    link.click();
+                    document.body.removeChild(link);
+                    showToast(`画像をダウンロードしました（${dims.width}×${dims.height}px）`, 'success');
+                }
             } catch (err) {
                 console.error(err);
-                showToast('ダウンロード中にエラーが発生しました', 'error');
+                showToast('ダウンロードに失敗しました。「長押しで保存」をお試しください', 'error');
             }
         });
+
+        openImageModalBtn.addEventListener('click', () => {
+            const built = buildExportCanvas();
+            if (!built) return;
+            const { canvas: exportCanvas } = built;
+            const mimeType = formatSelect.value;
+            const quality = parseInt(qualityRange.value, 10) / 100;
+            try {
+                saveModalImg.src = exportCanvas.toDataURL(mimeType, mimeType === 'image/png' ? undefined : quality);
+                saveModal.classList.remove('hidden');
+                lucide.createIcons();
+            } catch (err) {
+                console.error(err);
+                showToast('保存用画像の表示に失敗しました', 'error');
+            }
+        });
+        closeSaveModalBtn.addEventListener('click', () => saveModal.classList.add('hidden'));
+        saveModal.addEventListener('click', (e) => {
+            if (e.target === saveModal) saveModal.classList.add('hidden');
+        });
+
+        // 初期アイコン描画
+        lucide.createIcons();
     </script>
 </body>
-</html> 
+</html>
