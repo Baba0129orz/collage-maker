@@ -694,7 +694,73 @@
             return null;
         }
 
-        // SNSフレーム描画（iPhone/Safariでも確実に効くダウンサンプル方式のブラー）
+        // 高速ボックスブラー（3パスでガウシアン近似：iPhone/Safariでもガビガビにならない）
+        function applyBoxBlur(imageData, radius) {
+            const w = imageData.width;
+            const h = imageData.height;
+            const data = imageData.data;
+            const r = Math.max(1, Math.min(radius, 40));
+            const temp = new Uint8ClampedArray(data.length);
+
+            for (let pass = 0; pass < 3; pass++) {
+                // 水平方向
+                for (let y = 0; y < h; y++) {
+                    const rowOffset = y * w * 4;
+                    let rSum = 0, gSum = 0, bSum = 0, aSum = 0;
+                    const div = r * 2 + 1;
+                    for (let x = -r; x <= r; x++) {
+                        const cx = Math.max(0, Math.min(w - 1, x));
+                        const idx = rowOffset + cx * 4;
+                        rSum += data[idx]; gSum += data[idx + 1]; bSum += data[idx + 2]; aSum += data[idx + 3];
+                    }
+                    for (let x = 0; x < w; x++) {
+                        const outIdx = rowOffset + x * 4;
+                        temp[outIdx] = rSum / div;
+                        temp[outIdx + 1] = gSum / div;
+                        temp[outIdx + 2] = bSum / div;
+                        temp[outIdx + 3] = aSum / div;
+
+                        const prevX = Math.max(0, x - r);
+                        const nextX = Math.min(w - 1, x + r + 1);
+                        const pIdx = rowOffset + prevX * 4;
+                        const nIdx = rowOffset + nextX * 4;
+                        rSum += data[nIdx] - data[pIdx];
+                        gSum += data[nIdx + 1] - data[pIdx + 1];
+                        bSum += data[nIdx + 2] - data[pIdx + 2];
+                        aSum += data[nIdx + 3] - data[pIdx + 3];
+                    }
+                }
+                // 垂直方向
+                for (let x = 0; x < w; x++) {
+                    let rSum = 0, gSum = 0, bSum = 0, aSum = 0;
+                    const div = r * 2 + 1;
+                    for (let y = -r; y <= r; y++) {
+                        const cy = Math.max(0, Math.min(h - 1, y));
+                        const idx = (cy * w + x) * 4;
+                        rSum += temp[idx]; gSum += temp[idx + 1]; bSum += temp[idx + 2]; aSum += temp[idx + 3];
+                    }
+                    for (let y = 0; y < h; y++) {
+                        const outIdx = (y * w + x) * 4;
+                        data[outIdx] = rSum / div;
+                        data[outIdx + 1] = gSum / div;
+                        data[outIdx + 2] = bSum / div;
+                        data[outIdx + 3] = aSum / div;
+
+                        const prevY = Math.max(0, y - r);
+                        const nextY = Math.min(h - 1, y + r + 1);
+                        const pIdx = (prevY * w + x) * 4;
+                        const nIdx = (nextY * w + x) * 4;
+                        rSum += temp[nIdx] - temp[pIdx];
+                        gSum += temp[nIdx + 1] - temp[pIdx + 1];
+                        bSum += temp[nIdx + 2] - temp[pIdx + 2];
+                        aSum += temp[nIdx + 3] - temp[pIdx + 3];
+                    }
+                }
+            }
+            return imageData;
+        }
+
+        // SNSフレーム描画（どのブラウザでも滑らかなガウシアン風ブラー）
         function drawFramedCanvas(destCanvas, sourceCanvas, targetWidth, frameValue, bgType, blurPx) {
             const frameAR = parseFrameRatio(frameValue);
             const frameW = targetWidth;
@@ -721,69 +787,36 @@
                     drawH = frameW / srcAR;
                 }
                 const isMono = bgType === 'blur-mono';
-                // 粗くならないよう十分な解像度を保ち、多段パスで滑らかにぼかす
+
+                // 適度な解像度（長辺480px程度）でピクセルぼかしを適用して高速＆滑らかに仕上げる
+                const maxBlurDim = 480;
+                const scale = Math.min(1, maxBlurDim / Math.max(drawW, drawH));
+                const bw = Math.max(64, Math.round(drawW * scale));
+                const bh = Math.max(64, Math.round(drawH * scale));
+
                 const blurCanvas = document.createElement('canvas');
-                blurCanvas.width = Math.max(120, Math.round(drawW));
-                blurCanvas.height = Math.max(120, Math.round(drawH));
+                blurCanvas.width = bw;
+                blurCanvas.height = bh;
                 const bCtx = blurCanvas.getContext('2d');
                 bCtx.imageSmoothingEnabled = true;
                 bCtx.imageSmoothingQuality = 'high';
+                bCtx.drawImage(sourceCanvas, 0, 0, bw, bh);
 
-                // ctx.filterが使える環境（Chrome/Edge/Firefox等）は元解像度のまま滑らかにぼかす
-                const supportsFilter = typeof bCtx.filter === 'string';
-                if (supportsFilter) {
-                    const scaledBlur = Math.max(4, Math.round(blurPx * (frameW / 1000)));
-                    bCtx.filter = isMono
-                        ? `grayscale(100%) blur(${scaledBlur}px)`
-                        : `blur(${scaledBlur}px)`;
-                    const pad = scaledBlur * 2;
-                    bCtx.drawImage(sourceCanvas, -pad, -pad, blurCanvas.width + pad * 2, blurCanvas.height + pad * 2);
-                    bCtx.filter = 'none';
-                } else {
-                    // Safari等のフォールバック：段階的に縮小・拡大を繰り返して粗さを防ぐ
-                    const steps = blurPx <= 12 ? 2 : blurPx <= 28 ? 3 : 4;
-                    let curW = Math.max(60, Math.round(drawW * 0.5));
-                    let curH = Math.max(60, Math.round(drawH * 0.5));
-                    const tempCanvas = document.createElement('canvas');
-                    tempCanvas.width = curW;
-                    tempCanvas.height = curH;
-                    const tCtx = tempCanvas.getContext('2d');
-                    tCtx.imageSmoothingEnabled = true;
-                    tCtx.imageSmoothingQuality = 'high';
-                    tCtx.drawImage(sourceCanvas, 0, 0, curW, curH);
-
-                    for (let s = 0; s < steps; s++) {
-                        const nextW = Math.max(32, Math.round(curW * 0.65));
-                        const nextH = Math.max(32, Math.round(curH * 0.65));
-                        const passCanvas = document.createElement('canvas');
-                        passCanvas.width = nextW;
-                        passCanvas.height = nextH;
-                        const pCtx = passCanvas.getContext('2d');
-                        pCtx.imageSmoothingEnabled = true;
-                        pCtx.imageSmoothingQuality = 'high';
-                        pCtx.drawImage(tempCanvas, 0, 0, nextW, nextH);
-                        tempCanvas.width = nextW;
-                        tempCanvas.height = nextH;
-                        tCtx.imageSmoothingEnabled = true;
-                        tCtx.imageSmoothingQuality = 'high';
-                        tCtx.drawImage(passCanvas, 0, 0);
-                        curW = nextW;
-                        curH = nextH;
+                const imgData = bCtx.getImageData(0, 0, bw, bh);
+                if (isMono) {
+                    const d = imgData.data;
+                    for (let i = 0; i < d.length; i += 4) {
+                        const gray = Math.round(d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114);
+                        d[i] = gray;
+                        d[i + 1] = gray;
+                        d[i + 2] = gray;
                     }
-
-                    if (isMono) {
-                        const imgData = tCtx.getImageData(0, 0, curW, curH);
-                        const d = imgData.data;
-                        for (let i = 0; i < d.length; i += 4) {
-                            const gray = Math.round(d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114);
-                            d[i] = gray;
-                            d[i + 1] = gray;
-                            d[i + 2] = gray;
-                        }
-                        tCtx.putImageData(imgData, 0, 0);
-                    }
-                    bCtx.drawImage(tempCanvas, 0, 0, blurCanvas.width, blurCanvas.height);
                 }
+
+                // 強さ（弱=10 / 中=24 / 強=45）に応じた滑らかな半径
+                const radius = blurPx <= 12 ? 6 : blurPx <= 28 ? 14 : 26;
+                applyBoxBlur(imgData, radius);
+                bCtx.putImageData(imgData, 0, 0);
 
                 ctx.save();
                 ctx.imageSmoothingEnabled = true;
@@ -812,70 +845,87 @@
 
             return { width: frameW, height: frameH };
         }
-
-        // ===========================
-        // UI描画
-        // ===========================
-        function updateAllUI() {
-            const hasImages = state.images.length > 0;
-            resetAllBtn.classList.toggle('hidden', !hasImages);
-            imageListContainer.classList.toggle('hidden', !hasImages);
-            workspaceSection.classList.toggle('hidden', !hasImages);
-            imageCountBadge.textContent = `${state.images.length}枚`;
-            undoBtn.disabled = state.history.length === 0;
-
-            if (!hasImages) return;
-
-            renderImageList();
-            generatePatterns();
-            renderPatternGrid();
-            renderPreview();
-            lucide.createIcons();
+        let lastSaveModalUrl = null;
+        function openSaveModalWithCanvas(exportCanvas, mimeType, quality) {
+            try {
+                if (lastSaveModalUrl) {
+                    URL.revokeObjectURL(lastSaveModalUrl);
+                    lastSaveModalUrl = null;
+                }
+                if (exportCanvas.toBlob) {
+                    exportCanvas.toBlob((blob) => {
+                        if (!blob) {
+                            saveModalImg.src = exportCanvas.toDataURL(mimeType, mimeType === 'image/png' ? undefined : quality);
+                        } else {
+                            lastSaveModalUrl = URL.createObjectURL(blob);
+                            saveModalImg.src = lastSaveModalUrl;
+                        }
+                        saveModal.classList.remove('hidden');
+                        lucide.createIcons();
+                    }, mimeType, mimeType === 'image/png' ? undefined : quality);
+                } else {
+                    saveModalImg.src = exportCanvas.toDataURL(mimeType, mimeType === 'image/png' ? undefined : quality);
+                    saveModal.classList.remove('hidden');
+                    lucide.createIcons();
+                }
+            } catch (err) {
+                console.error(err);
+                showToast('保存用画像の表示に失敗しました', 'error');
+            }
         }
 
-        function renderImageList() {
-            imageListGrid.innerHTML = '';
-            state.images.forEach((item, idx) => {
-                const card = document.createElement('div');
-                const tapIdx = state.tapOrderIds.indexOf(item.id);
-                const isSelectedInTap = tapIdx !== -1;
+        downloadBtn.addEventListener('click', () => {
+            const built = buildExportCanvas();
+            if (!built) return;
 
-                card.className = `relative group bg-white rounded-xl border-2 overflow-hidden shadow-sm transition-all select-none ${
-                    state.isTapOrderMode
-                        ? isSelectedInTap
-                            ? 'border-amber-500 ring-2 ring-amber-300 cursor-pointer'
-                            : 'border-slate-200 opacity-60 hover:opacity-100 cursor-pointer'
-                        : 'border-slate-200 cursor-grab active:cursor-grabbing'
-                }`;
-                card.draggable = !state.isTapOrderMode;
+            const { canvas: exportCanvas, dims } = built;
+            const mimeType = formatSelect.value;
+            const quality = parseInt(qualityRange.value, 10) / 100;
+            const ext = mimeType === 'image/png' ? 'png' : mimeType === 'image/webp' ? 'webp' : 'jpg';
+            const filename = `collage_${dims.width}x${dims.height}_${Date.now()}.${ext}`;
+            const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
 
-                // サムネイル
-                const img = document.createElement('img');
-                img.src = item.thumbUrl;
-                img.alt = item.name;
-                img.className = 'w-full aspect-square object-cover pointer-events-none';
-                card.appendChild(img);
+            // iPhone/iPadは<a download>で保存できないケースが多いため、確実に保存できるモーダルを開く
+            if (isIOS) {
+                openSaveModalWithCanvas(exportCanvas, mimeType, quality);
+                showToast('画像を長押しして「写真に保存」を選んでください', 'info');
+                return;
+            }
 
-                // タップ順番指定モード時の中央バッジ
-                if (state.isTapOrderMode) {
-                    if (isSelectedInTap) {
-                        const badge = document.createElement('div');
-                        badge.className = 'absolute inset-0 bg-amber-500/25 flex items-center justify-center';
-                        badge.innerHTML = `<span class="w-9 h-9 rounded-full bg-amber-600 text-white font-bold text-base flex items-center justify-center shadow-lg">${tapIdx + 1}</span>`;
-                        card.appendChild(badge);
-                    }
-                    card.addEventListener('click', () => handleTapOrderClick(item.id));
+            try {
+                if (exportCanvas.toBlob) {
+                    exportCanvas.toBlob((blob) => {
+                        if (!blob) {
+                            openSaveModalWithCanvas(exportCanvas, mimeType, quality);
+                            return;
+                        }
+                        const url = URL.createObjectURL(blob);
+                        const link = document.createElement('a');
+                        link.download = filename;
+                        link.href = url;
+                        document.body.appendChild(link);
+                        link.click();
+                        document.body.removeChild(link);
+                        setTimeout(() => URL.revokeObjectURL(url), 5000);
+                        showToast(`画像をダウンロードしました（${dims.width}×${dims.height}px）`, 'success');
+                    }, mimeType, mimeType === 'image/png' ? undefined : quality);
                 } else {
-                    // 左上：番号バッジ（クリックでジャンプ移動）
-                    const numBadge = document.createElement('button');
-                    numBadge.type = 'button';
-                    numBadge.title = 'クリックして順番をジャンプ移動';
-                    numBadge.className = 'absolute top-1 left-1 min-w-[22px] h-[22px] px-1 rounded-md bg-slate-900/75 hover:bg-indigo-600 text-white text-[11px] font-bold flex items-center justify-center transition-colors';
-                    numBadge.textContent = idx + 1;
-                    numBadge.addEventListener('click', (e) => {
-                        e.stopPropagation();
-                        openJumpInput(numBadge, idx);
-                    });
+                    openSaveModalWithCanvas(exportCanvas, mimeType, quality);
+                }
+            } catch (err) {
+                console.error(err);
+                openSaveModalWithCanvas(exportCanvas, mimeType, quality);
+            }
+        });
+
+        openImageModalBtn.addEventListener('click', () => {
+            const built = buildExportCanvas();
+            if (!built) return;
+            const { canvas: exportCanvas } = built;
+            const mimeType = formatSelect.value;
+            const quality = parseInt(qualityRange.value, 10) / 100;
+            openSaveModalWithCanvas(exportCanvas, mimeType, quality);
+        });
                     card.appendChild(numBadge);
 
                     // 右上：削除ボタン
