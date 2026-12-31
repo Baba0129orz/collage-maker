@@ -118,6 +118,10 @@
                         <span id="imageCountBadge" class="text-xs font-semibold bg-indigo-50 text-indigo-700 px-2.5 py-0.5 rounded-full">0枚</span>
                     </div>
                     <div class="flex items-center gap-1.5">
+                        <button id="scrollToPreviewBtn" type="button" class="lg:hidden text-xs font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 px-2.5 py-1.5 rounded-lg transition-colors flex items-center gap-1">
+                            <i data-lucide="arrow-down" class="w-3.5 h-3.5"></i>
+                            プレビューへ
+                        </button>
                         <button id="undoBtn" type="button" disabled class="text-xs font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 disabled:opacity-40 disabled:pointer-events-none px-2.5 py-1.5 rounded-lg transition-colors flex items-center gap-1">
                             <i data-lucide="undo-2" class="w-3.5 h-3.5"></i>
                             元に戻す
@@ -191,17 +195,20 @@
 
                 <!-- レイアウト候補 -->
                 <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-5 space-y-4">
-                    <div class="flex items-center justify-between gap-2">
-                        <h2 class="text-sm sm:text-base font-bold text-slate-800">レイアウト候補</h2>
-                        <!-- 横揃え / 縦揃え 切り替え -->
-                        <div class="inline-flex bg-slate-100 p-1 rounded-xl">
-                            <button id="modeRowBtn" type="button" class="text-xs font-semibold px-3 py-1 rounded-lg bg-white text-indigo-700 shadow-sm transition-all">
-                                横で揃える
-                            </button>
-                            <button id="modeColBtn" type="button" class="text-xs font-semibold px-3 py-1 rounded-lg text-slate-600 hover:text-slate-900 transition-all">
-                                縦で揃える
-                            </button>
+                    <div class="space-y-1.5">
+                        <div class="flex items-center justify-between gap-2">
+                            <h2 class="text-sm sm:text-base font-bold text-slate-800">レイアウト候補</h2>
+                            <!-- 横揃え / 縦揃え 切り替え -->
+                            <div class="inline-flex bg-slate-100 p-1 rounded-xl">
+                                <button id="modeRowBtn" type="button" class="text-xs font-semibold px-3 py-1 rounded-lg bg-white text-indigo-700 shadow-sm transition-all">
+                                    横で揃える
+                                </button>
+                                <button id="modeColBtn" type="button" class="text-xs font-semibold px-3 py-1 rounded-lg text-slate-600 hover:text-slate-900 transition-all">
+                                    縦で揃える
+                                </button>
+                            </div>
                         </div>
+                        <p class="text-[11px] text-slate-500">横で揃える＝各行の高さを揃える ／ 縦で揃える＝各列の幅を揃える（⭐は正方形に近いおすすめ）</p>
                     </div>
 
                     <div id="patternGrid" class="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-3 gap-2.5 max-h-[360px] overflow-y-auto custom-scrollbar pr-1"></div>
@@ -333,6 +340,9 @@
             <div class="bg-slate-100 rounded-xl p-2 flex items-center justify-center max-h-[65vh] overflow-auto">
                 <img id="saveModalImg" src="" alt="保存用コラージュ画像" class="max-w-full max-h-[60vh] rounded shadow">
             </div>
+            <button id="doneSaveModalBtn" type="button" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm py-2.5 rounded-xl transition-colors">
+                完了（閉じる）
+            </button>
         </div>
     </div>
 
@@ -375,13 +385,13 @@
 
         const imageListContainer = document.getElementById('imageListContainer');
         const imageCountBadge = document.getElementById('imageCountBadge');
+        const scrollToPreviewBtn = document.getElementById('scrollToPreviewBtn');
         const undoBtn = document.getElementById('undoBtn');
         const toggleListBtn = document.getElementById('toggleListBtn');
         const toggleListText = document.getElementById('toggleListText');
         const imageListBody = document.getElementById('imageListBody');
         const imageListGrid = document.getElementById('imageListGrid');
-
-        const sortByNameBtn = document.getElementById('sortByNameBtn');
+        const sortToolbar = document.getElementById('sortToolbar');
         const sortByAspectBtn = document.getElementById('sortByAspectBtn');
         const reverseOrderBtn = document.getElementById('reverseOrderBtn');
         const shuffleBtn = document.getElementById('shuffleBtn');
@@ -418,6 +428,7 @@
         const saveModal = document.getElementById('saveModal');
         const saveModalImg = document.getElementById('saveModalImg');
         const closeSaveModalBtn = document.getElementById('closeSaveModalBtn');
+        const doneSaveModalBtn = document.getElementById('doneSaveModalBtn');
         const toastContainer = document.getElementById('toastContainer');
 
         // ===========================
@@ -494,6 +505,7 @@
                 uploadProgressContainer.classList.add('hidden');
             }, 400);
 
+            state.selectedPatternIdx = -1; // 枚数が変わったら正方形に近いおすすめを再選択
             updateAllUI();
             showToast(`${loaded}枚の画像を読み込みました`, 'success');
         }
@@ -622,7 +634,7 @@
                 state.patterns = Array.from(pickedMap.values()).sort((a, b) => b.ar - a.ar);
             }
 
-            if (state.selectedPatternIdx >= state.patterns.length) {
+            if (state.selectedPatternIdx < 0 || state.selectedPatternIdx >= state.patterns.length) {
                 // 初回や枚数変更時は最も正方形（1.0）に近いものを選択
                 let bestIdx = 0;
                 let bestDiff = Infinity;
@@ -841,21 +853,33 @@
                 fgH = frameH;
                 fgW = frameH * srcAR;
             }
-            ctx.drawImage(sourceCanvas, (frameW - fgW) / 2, (frameH - fgH) / 2, fgW, fgH);
+
+            const fgX = (frameW - fgW) / 2;
+            const fgY = (frameH - fgH) / 2;
+            ctx.drawImage(sourceCanvas, fgX, fgY, fgW, fgH);
 
             return { width: frameW, height: frameH };
         }
 
-        // ===========================
-        // UI描画・更新
-        // ===========================
+        function setTapOrderModeUI(isActive) {
+            state.isTapOrderMode = isActive;
+            tapOrderBar.classList.toggle('hidden', !isActive);
+            const buttonsToToggle = [sortByNameBtn, sortByAspectBtn, reverseOrderBtn, shuffleBtn, addMoreImagesBtn];
+            buttonsToToggle.forEach(btn => {
+                btn.disabled = isActive;
+                btn.classList.toggle('opacity-40', isActive);
+                btn.classList.toggle('pointer-events-none', isActive);
+            });
+            undoBtn.disabled = isActive || state.history.length === 0;
+        }
+
         function updateAllUI() {
             const hasImages = state.images.length > 0;
             imageListContainer.classList.toggle('hidden', !hasImages);
             workspaceSection.classList.toggle('hidden', !hasImages);
             resetAllBtn.classList.toggle('hidden', !hasImages);
             imageCountBadge.textContent = `${state.images.length}枚`;
-            undoBtn.disabled = state.history.length === 0;
+            undoBtn.disabled = state.isTapOrderMode || state.history.length === 0;
 
             if (hasImages) {
                 renderImageList();
@@ -902,7 +926,7 @@
                     const numBadge = document.createElement('button');
                     numBadge.type = 'button';
                     numBadge.title = 'クリックして番号を指定して移動';
-                    numBadge.className = 'absolute top-1 left-1 min-w-[24px] h-6 px-1.5 rounded-md bg-slate-900/75 hover:bg-indigo-600 text-white text-[11px] font-bold flex items-center justify-center transition-colors';
+                    numBadge.className = 'absolute top-1 left-1 min-w-[24px] h-6 px-1.5 rounded-md bg-slate-900/75 hover:bg-indigo-600 text-white text-[11px] font-bold flex items-center justify-center transition-colors z-10';
                     numBadge.textContent = idx + 1;
                     numBadge.addEventListener('click', (e) => {
                         e.stopPropagation();
@@ -914,15 +938,52 @@
                     const delBtn = document.createElement('button');
                     delBtn.type = 'button';
                     delBtn.title = '削除';
-                    delBtn.className = 'absolute top-1 right-1 w-6 h-6 rounded-md bg-rose-600/85 hover:bg-rose-600 text-white flex items-center justify-center opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity';
+                    delBtn.className = 'absolute top-1 right-1 w-6 h-6 rounded-md bg-rose-600/85 hover:bg-rose-600 text-white flex items-center justify-center opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity z-10';
                     delBtn.innerHTML = '<i data-lucide="x" class="w-3.5 h-3.5"></i>';
                     delBtn.addEventListener('click', (e) => {
                         e.stopPropagation();
                         saveHistory();
                         state.images.splice(idx, 1);
+                        state.selectedPatternIdx = -1;
                         updateAllUI();
                     });
                     card.appendChild(delBtn);
+
+                    // 下部：左右移動ボタン（スマホでも1タップで並び替え可能）
+                    const moveBar = document.createElement('div');
+                    moveBar.className = 'absolute bottom-1 inset-x-1 flex items-center justify-between gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity z-10';
+
+                    const leftBtn = document.createElement('button');
+                    leftBtn.type = 'button';
+                    leftBtn.title = '左へ移動';
+                    leftBtn.disabled = idx === 0;
+                    leftBtn.className = 'w-6 h-6 rounded-md bg-slate-900/75 hover:bg-indigo-600 disabled:opacity-30 disabled:pointer-events-none text-white flex items-center justify-center transition-colors';
+                    leftBtn.innerHTML = '<i data-lucide="chevron-left" class="w-3.5 h-3.5"></i>';
+                    leftBtn.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        if (idx === 0) return;
+                        saveHistory();
+                        [state.images[idx - 1], state.images[idx]] = [state.images[idx], state.images[idx - 1]];
+                        updateAllUI();
+                    });
+
+                    const rightBtn = document.createElement('button');
+                    rightBtn.type = 'button';
+                    rightBtn.title = '右へ移動';
+                    rightBtn.disabled = idx === state.images.length - 1;
+                    rightBtn.className = 'w-6 h-6 rounded-md bg-slate-900/75 hover:bg-indigo-600 disabled:opacity-30 disabled:pointer-events-none text-white flex items-center justify-center transition-colors';
+                    rightBtn.innerHTML = '<i data-lucide="chevron-right" class="w-3.5 h-3.5"></i>';
+                    rightBtn.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        if (idx === state.images.length - 1) return;
+                        saveHistory();
+                        [state.images[idx], state.images[idx + 1]] = [state.images[idx + 1], state.images[idx]];
+                        updateAllUI();
+                    });
+
+                    moveBar.appendChild(leftBtn);
+                    moveBar.appendChild(rightBtn);
+                    card.appendChild(moveBar);
 
                     // ドラッグ＆ドロップ並び替え
                     card.addEventListener('dragstart', (e) => {
@@ -958,6 +1019,7 @@
 
                 imageListGrid.appendChild(card);
             });
+            lucide.createIcons();
         }
 
         function openJumpInput(badgeEl, currentIdx) {
@@ -1021,9 +1083,8 @@
                 const remaining = state.images.filter(item => !state.tapOrderIds.includes(item.id));
                 state.images = [...ordered, ...remaining];
             }
-            state.isTapOrderMode = false;
             state.tapOrderIds = [];
-            tapOrderBar.classList.add('hidden');
+            setTapOrderModeUI(false);
             updateAllUI();
             showToast('タップした順番に並び替えました', 'success');
         }
@@ -1151,16 +1212,21 @@
             state.images = [];
             state.history = [];
             state.patterns = [];
-            state.isTapOrderMode = false;
+            state.selectedPatternIdx = -1;
             state.tapOrderIds = [];
-            tapOrderBar.classList.add('hidden');
+            setTapOrderModeUI(false);
             updateAllUI();
             showToast('すべての画像をクリアしました', 'info');
+        });
+
+        scrollToPreviewBtn.addEventListener('click', () => {
+            workspaceSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
         });
 
         undoBtn.addEventListener('click', () => {
             if (state.history.length === 0) return;
             state.images = state.history.pop();
+            state.selectedPatternIdx = -1;
             updateAllUI();
             showToast('ひとつ前の並び順に戻しました', 'info');
         });
@@ -1203,27 +1269,26 @@
         });
 
         tapOrderBtn.addEventListener('click', () => {
-            state.isTapOrderMode = true;
             state.tapOrderIds = [];
             state.isListCollapsed = false;
             imageListBody.classList.remove('hidden');
             toggleListText.textContent = '隠す';
             tapOrderCount.textContent = '0';
-            tapOrderBar.classList.remove('hidden');
+            setTapOrderModeUI(true);
             renderImageList();
         });
 
         applyTapOrderBtn.addEventListener('click', applyTapOrder);
         cancelTapOrderBtn.addEventListener('click', () => {
-            state.isTapOrderMode = false;
             state.tapOrderIds = [];
-            tapOrderBar.classList.add('hidden');
+            setTapOrderModeUI(false);
             renderImageList();
             lucide.createIcons();
         });
 
         modeRowBtn.addEventListener('click', () => {
             state.mode = 'row';
+            state.selectedPatternIdx = -1;
             modeRowBtn.className = 'text-xs font-semibold px-3 py-1 rounded-lg bg-white text-indigo-700 shadow-sm transition-all';
             modeColBtn.className = 'text-xs font-semibold px-3 py-1 rounded-lg text-slate-600 hover:text-slate-900 transition-all';
             generatePatterns();
@@ -1233,6 +1298,7 @@
 
         modeColBtn.addEventListener('click', () => {
             state.mode = 'col';
+            state.selectedPatternIdx = -1;
             modeColBtn.className = 'text-xs font-semibold px-3 py-1 rounded-lg bg-white text-indigo-700 shadow-sm transition-all';
             modeRowBtn.className = 'text-xs font-semibold px-3 py-1 rounded-lg text-slate-600 hover:text-slate-900 transition-all';
             generatePatterns();
@@ -1359,6 +1425,7 @@
             openSaveModalWithCanvas(exportCanvas, mimeType, quality);
         });
         closeSaveModalBtn.addEventListener('click', () => saveModal.classList.add('hidden'));
+        doneSaveModalBtn.addEventListener('click', () => saveModal.classList.add('hidden'));
         saveModal.addEventListener('click', (e) => {
             if (e.target === saveModal) saveModal.classList.add('hidden');
         });
