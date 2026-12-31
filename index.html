@@ -845,87 +845,69 @@
 
             return { width: frameW, height: frameH };
         }
-        let lastSaveModalUrl = null;
-        function openSaveModalWithCanvas(exportCanvas, mimeType, quality) {
-            try {
-                if (lastSaveModalUrl) {
-                    URL.revokeObjectURL(lastSaveModalUrl);
-                    lastSaveModalUrl = null;
-                }
-                if (exportCanvas.toBlob) {
-                    exportCanvas.toBlob((blob) => {
-                        if (!blob) {
-                            saveModalImg.src = exportCanvas.toDataURL(mimeType, mimeType === 'image/png' ? undefined : quality);
-                        } else {
-                            lastSaveModalUrl = URL.createObjectURL(blob);
-                            saveModalImg.src = lastSaveModalUrl;
-                        }
-                        saveModal.classList.remove('hidden');
-                        lucide.createIcons();
-                    }, mimeType, mimeType === 'image/png' ? undefined : quality);
-                } else {
-                    saveModalImg.src = exportCanvas.toDataURL(mimeType, mimeType === 'image/png' ? undefined : quality);
-                    saveModal.classList.remove('hidden');
-                    lucide.createIcons();
-                }
-            } catch (err) {
-                console.error(err);
-                showToast('保存用画像の表示に失敗しました', 'error');
+
+        // ===========================
+        // UI描画・更新
+        // ===========================
+        function updateAllUI() {
+            const hasImages = state.images.length > 0;
+            imageListContainer.classList.toggle('hidden', !hasImages);
+            workspaceSection.classList.toggle('hidden', !hasImages);
+            resetAllBtn.classList.toggle('hidden', !hasImages);
+            imageCountBadge.textContent = `${state.images.length}枚`;
+            undoBtn.disabled = state.history.length === 0;
+
+            if (hasImages) {
+                renderImageList();
+                generatePatterns();
+                renderPatternGrid();
+                renderPreview();
             }
+            lucide.createIcons();
         }
 
-        downloadBtn.addEventListener('click', () => {
-            const built = buildExportCanvas();
-            if (!built) return;
+        function renderImageList() {
+            imageListGrid.innerHTML = '';
+            state.images.forEach((item, idx) => {
+                const card = document.createElement('div');
+                card.className = 'relative group aspect-square rounded-xl overflow-hidden border-2 border-slate-200 bg-white shadow-sm transition-all select-none';
+                card.dataset.id = item.id;
 
-            const { canvas: exportCanvas, dims } = built;
-            const mimeType = formatSelect.value;
-            const quality = parseInt(qualityRange.value, 10) / 100;
-            const ext = mimeType === 'image/png' ? 'png' : mimeType === 'image/webp' ? 'webp' : 'jpg';
-            const filename = `collage_${dims.width}x${dims.height}_${Date.now()}.${ext}`;
-            const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
+                const imgEl = document.createElement('img');
+                imgEl.src = item.thumbUrl;
+                imgEl.alt = item.name;
+                imgEl.className = 'w-full h-full object-cover pointer-events-none';
+                card.appendChild(imgEl);
 
-            // iPhone/iPadは<a download>で保存できないケースが多いため、確実に保存できるモーダルを開く
-            if (isIOS) {
-                openSaveModalWithCanvas(exportCanvas, mimeType, quality);
-                showToast('画像を長押しして「写真に保存」を選んでください', 'info');
-                return;
-            }
-
-            try {
-                if (exportCanvas.toBlob) {
-                    exportCanvas.toBlob((blob) => {
-                        if (!blob) {
-                            openSaveModalWithCanvas(exportCanvas, mimeType, quality);
-                            return;
-                        }
-                        const url = URL.createObjectURL(blob);
-                        const link = document.createElement('a');
-                        link.download = filename;
-                        link.href = url;
-                        document.body.appendChild(link);
-                        link.click();
-                        document.body.removeChild(link);
-                        setTimeout(() => URL.revokeObjectURL(url), 5000);
-                        showToast(`画像をダウンロードしました（${dims.width}×${dims.height}px）`, 'success');
-                    }, mimeType, mimeType === 'image/png' ? undefined : quality);
+                if (state.isTapOrderMode) {
+                    card.classList.add('cursor-pointer');
+                    const orderIdx = state.tapOrderIds.indexOf(item.id);
+                    if (orderIdx !== -1) {
+                        card.classList.remove('border-slate-200');
+                        card.classList.add('border-amber-500', 'ring-2', 'ring-amber-400');
+                        const overlay = document.createElement('div');
+                        overlay.className = 'absolute inset-0 bg-amber-500/35 flex items-center justify-center';
+                        const badge = document.createElement('span');
+                        badge.className = 'w-8 h-8 rounded-full bg-amber-600 text-white font-bold text-sm flex items-center justify-center shadow';
+                        badge.textContent = orderIdx + 1;
+                        overlay.appendChild(badge);
+                        card.appendChild(overlay);
+                    }
+                    card.addEventListener('click', () => handleTapOrderClick(item.id));
                 } else {
-                    openSaveModalWithCanvas(exportCanvas, mimeType, quality);
-                }
-            } catch (err) {
-                console.error(err);
-                openSaveModalWithCanvas(exportCanvas, mimeType, quality);
-            }
-        });
+                    card.draggable = true;
+                    card.classList.add('cursor-grab', 'active:cursor-grabbing');
 
-        openImageModalBtn.addEventListener('click', () => {
-            const built = buildExportCanvas();
-            if (!built) return;
-            const { canvas: exportCanvas } = built;
-            const mimeType = formatSelect.value;
-            const quality = parseInt(qualityRange.value, 10) / 100;
-            openSaveModalWithCanvas(exportCanvas, mimeType, quality);
-        });
+                    // 左上：番号バッジ（クリックでジャンプ移動）
+                    const numBadge = document.createElement('button');
+                    numBadge.type = 'button';
+                    numBadge.title = 'クリックして番号を指定して移動';
+                    numBadge.className = 'absolute top-1 left-1 min-w-[24px] h-6 px-1.5 rounded-md bg-slate-900/75 hover:bg-indigo-600 text-white text-[11px] font-bold flex items-center justify-center transition-colors';
+                    numBadge.textContent = idx + 1;
+                    numBadge.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        openJumpInput(numBadge, idx);
+                    });
                     card.appendChild(numBadge);
 
                     // 右上：削除ボタン
@@ -1296,6 +1278,35 @@
             qualityValue.textContent = `${qualityRange.value}%`;
         });
 
+        let lastSaveModalUrl = null;
+        function openSaveModalWithCanvas(exportCanvas, mimeType, quality) {
+            try {
+                if (lastSaveModalUrl) {
+                    URL.revokeObjectURL(lastSaveModalUrl);
+                    lastSaveModalUrl = null;
+                }
+                if (exportCanvas.toBlob) {
+                    exportCanvas.toBlob((blob) => {
+                        if (!blob) {
+                            saveModalImg.src = exportCanvas.toDataURL(mimeType, mimeType === 'image/png' ? undefined : quality);
+                        } else {
+                            lastSaveModalUrl = URL.createObjectURL(blob);
+                            saveModalImg.src = lastSaveModalUrl;
+                        }
+                        saveModal.classList.remove('hidden');
+                        lucide.createIcons();
+                    }, mimeType, mimeType === 'image/png' ? undefined : quality);
+                } else {
+                    saveModalImg.src = exportCanvas.toDataURL(mimeType, mimeType === 'image/png' ? undefined : quality);
+                    saveModal.classList.remove('hidden');
+                    lucide.createIcons();
+                }
+            } catch (err) {
+                console.error(err);
+                showToast('保存用画像の表示に失敗しました', 'error');
+            }
+        }
+
         downloadBtn.addEventListener('click', () => {
             const built = buildExportCanvas();
             if (!built) return;
@@ -1305,12 +1316,19 @@
             const quality = parseInt(qualityRange.value, 10) / 100;
             const ext = mimeType === 'image/png' ? 'png' : mimeType === 'image/webp' ? 'webp' : 'jpg';
             const filename = `collage_${dims.width}x${dims.height}_${Date.now()}.${ext}`;
+            const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
+
+            if (isIOS) {
+                openSaveModalWithCanvas(exportCanvas, mimeType, quality);
+                showToast('画像を長押しして「写真に保存」を選んでください', 'info');
+                return;
+            }
 
             try {
                 if (exportCanvas.toBlob) {
                     exportCanvas.toBlob((blob) => {
                         if (!blob) {
-                            showToast('画像の生成に失敗しました。「長押しで保存」をお試しください', 'error');
+                            openSaveModalWithCanvas(exportCanvas, mimeType, quality);
                             return;
                         }
                         const url = URL.createObjectURL(blob);
@@ -1324,18 +1342,11 @@
                         showToast(`画像をダウンロードしました（${dims.width}×${dims.height}px）`, 'success');
                     }, mimeType, mimeType === 'image/png' ? undefined : quality);
                 } else {
-                    const dataUrl = exportCanvas.toDataURL(mimeType, mimeType === 'image/png' ? undefined : quality);
-                    const link = document.createElement('a');
-                    link.download = filename;
-                    link.href = dataUrl;
-                    document.body.appendChild(link);
-                    link.click();
-                    document.body.removeChild(link);
-                    showToast(`画像をダウンロードしました（${dims.width}×${dims.height}px）`, 'success');
+                    openSaveModalWithCanvas(exportCanvas, mimeType, quality);
                 }
             } catch (err) {
                 console.error(err);
-                showToast('ダウンロードに失敗しました。「長押しで保存」をお試しください', 'error');
+                openSaveModalWithCanvas(exportCanvas, mimeType, quality);
             }
         });
 
@@ -1345,14 +1356,7 @@
             const { canvas: exportCanvas } = built;
             const mimeType = formatSelect.value;
             const quality = parseInt(qualityRange.value, 10) / 100;
-            try {
-                saveModalImg.src = exportCanvas.toDataURL(mimeType, mimeType === 'image/png' ? undefined : quality);
-                saveModal.classList.remove('hidden');
-                lucide.createIcons();
-            } catch (err) {
-                console.error(err);
-                showToast('保存用画像の表示に失敗しました', 'error');
-            }
+            openSaveModalWithCanvas(exportCanvas, mimeType, quality);
         });
         closeSaveModalBtn.addEventListener('click', () => saveModal.classList.add('hidden'));
         saveModal.addEventListener('click', (e) => {
